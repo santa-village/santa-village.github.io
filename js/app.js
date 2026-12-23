@@ -107,7 +107,8 @@
     var key = [S.start, S.end, S.until, S.members, S.club, S.title].join('|');
     if (key === textKey) return;
     textKey = key;
-    var n = S.members || V.gifts.length;
+    syncBoxes();
+    var n = V.gifts.length;
     $('logo').innerHTML = Art.logo(S.club);
     document.title = S.title + ' · ' + S.club;
     $('guideEnd').textContent = '게임은 ' + fmtTime(S.end) + '에 종료돼요. 시간 내에 선택하지 못하면 꼴등 선물이 자동으로 배정돼요.';
@@ -494,8 +495,25 @@
   $('btnZoomFit').addEventListener('click', function () { fly(camAt(CX, HY, fitK(), .5, .53), 500); });
 
   function updateHud() {
-    var total = V.gifts.length, left = total - Object.keys(S.claims).length;
-    $('hudGifts').textContent = left;
+    $('hudGifts').textContent = V.gifts.filter(function (g) { return !S.claims[g.id]; }).length;
+  }
+  /* 선물상자 수는 참여 인원을 따라갑니다. 마을에 그려 둔 상자보다 인원이 적으면 남는 상자를 치웁니다.
+     치우는 순서: 따로 놓인 상자부터. 풍경과 한 몸으로 그린 상자(썰매·굴뚝·우물 등)는 맨 나중 */
+  var ALL_GIFTS = null, boxN = -1;
+  var BOX_DROP = ['g23', 'g18', 'g15', 'g12', 'g16', 'g13', 'g14', 'g10', 'g08', 'g05', 'g03', 'g01', 'g07', 'g06', 'g04', 'g20', 'g02', 'g17', 'g09', 'g11', 'g22', 'g21', 'g19'];
+  function syncBoxes() {
+    if (!ALL_GIFTS) ALL_GIFTS = V.gifts.slice();
+    var n = Math.min(ALL_GIFTS.length, S.members || ALL_GIFTS.length), off = {}, i;
+    if (n === boxN) return;
+    boxN = n;
+    for (i = 0; i < ALL_GIFTS.length - n; i++) off[BOX_DROP[i]] = 1;
+    V.gifts.length = 0;
+    ALL_GIFTS.forEach(function (g) { if (!off[g.id]) V.gifts.push(g); });
+    each($('village').querySelectorAll('.gift'), function (el) { el.style.display = off[el.getAttribute('data-id')] ? 'none' : ''; });
+    each(document.querySelectorAll('.pill-gift i'), function (el) { el.textContent = '/ ' + V.gifts.length; });
+    $('guideBoxes').textContent = '선물상자는 모두 ' + V.gifts.length + '개';
+    FX.setGifts(V.gifts.filter(function (g) { return !S.claims[g.id]; }));
+    updateHud();
   }
   function refreshGifts(announce) {
     var svg = $('village'), claims = S.claims, ids = Object.keys(claims), fresh = [], k, changed = false;
