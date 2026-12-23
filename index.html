@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0B1036">
+<title>산타마을의 사라진 선물 · 그것이 먹고 싶다</title>
+<!-- 글꼴: 나눔스퀘어라운드(프로젝트 안 fonts 폴더의 파일을 사용, 외부 서버 불필요) -->
+<link rel="preload" href="fonts/NanumSquareRoundR.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/NanumSquareRoundB.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/NanumSquareRoundEB.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/fonts.css?v=cd679ccb">
+<link rel="stylesheet" href="css/style.css?v=cd679ccb">
+</head>
+<body data-screen="entry">
+<div id="app" class="app">
+
+  <!-- 배경: 밤하늘 + 마을 -->
+  <div class="sky" aria-hidden="true"><div class="stars s1"></div><div class="stars s2"></div><div class="moon"></div></div>
+  <div id="viewport" class="viewport"><div id="world" class="world"><svg id="village" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="눈 덮인 산타마을"></svg></div></div>
+  <canvas id="fx" class="fx" aria-hidden="true"></canvas>
+  <div class="shade" aria-hidden="true"></div>
+
+  <!-- ① 입장 화면 -->
+  <section id="scr-entry" class="screen" aria-label="게임 입장">
+    <div class="entry">
+      <div class="logo" id="logo"></div>
+      <div class="panel entry-panel" data-mode="wait">
+        <!-- 시작 전: 카운트다운 -->
+        <div class="entry-mode" data-mode="before">
+          <p class="eyebrow" id="beforeTitle">게임 시작까지</p>
+          <div class="countdown" id="countdown" role="timer" aria-live="off">
+            <div class="cd-cell"><b id="cdD">0</b><span>일</span></div>
+            <div class="cd-cell"><b id="cdH">00</b><span>시간</span></div>
+            <div class="cd-cell"><b id="cdM">00</b><span>분</span></div>
+            <div class="cd-cell"><b id="cdS">00</b><span>초</span></div>
+          </div>
+          <p class="entry-desc" id="beforeDesc">시간이 되면 새로고침 없이 바로 입장할 수 있어요.<br>이 화면을 켜 둔 채로 기다려 주세요.</p>
+        </div>
+        <!-- 서버 연결 중 -->
+        <div class="entry-mode" data-mode="wait">
+          <p class="eyebrow" id="waitTitle">산타마을로 가는 중이에요</p>
+          <p class="entry-desc" id="waitDesc">잠시만 기다려 주세요.</p>
+        </div>
+        <!-- 진행 중 / 종료 후: 입력 -->
+        <form class="entry-mode" data-mode="form" id="loginForm" autocomplete="off" novalidate>
+          <p class="eyebrow" id="formTitle">산타마을에 오신 걸 환영해요</p>
+          <p class="entry-desc" id="formDesc">이름과 개인별 참여 코드를 입력해 주세요.</p>
+          <label class="field"><span>이름</span><input id="inName" type="text" maxlength="12" placeholder="예: 홍길동" autocomplete="off"></label>
+          <label class="field"><span>참여 코드</span><input id="inCode" type="text" maxlength="24" placeholder="사번을 입력해 주세요" autocomplete="off" autocapitalize="characters"></label>
+          <p class="form-error" id="loginError" role="alert"></p>
+          <button class="btn btn-primary btn-wide" id="btnStart" type="submit">게임 시작</button>
+        </form>
+        <!-- 조회 기한 만료 -->
+        <div class="entry-mode" data-mode="expired">
+          <p class="eyebrow">결과 조회 기간이 끝났어요</p>
+          <p class="entry-desc">이번 크리스마스 보물찾기는 모두 마무리되었어요.<br>선물 수령은 동호회 회장님께 문의해주세요.</p>
+        </div>
+        <p class="entry-foot" id="entryFoot"></p>
+        <button class="link-btn rules-link" id="btnRules" type="button">참여 안내 보기</button>
+      </div>
+      <button class="chip-btn" id="btnBgmEntry" type="button" aria-pressed="false"><span class="ic" data-ic="musicOff"></span><span class="lb">배경음악 켜기</span></button>
+    </div>
+  </section>
+
+  <!-- ② 스토리 화면 -->
+  <section id="scr-story" class="screen" aria-label="스토리">
+    <button class="chip-btn skip" id="btnSkip" type="button"><span class="lb">건너뛰기</span><span class="ic" data-ic="skip"></span></button>
+    <div class="story">
+      <div class="santa" id="santa"></div>
+      <div class="dialog" id="dialog" role="button" tabindex="0" aria-label="다음 대화">
+        <span class="dialog-name">산타</span>
+        <p class="dialog-text" id="dialogText" aria-live="polite"></p>
+        <div class="dialog-foot"><span class="dots" id="dialogDots"></span><span class="dialog-next" id="dialogNext">다음</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ③ 보물찾기 화면 -->
+  <section id="scr-hunt" class="screen" aria-label="보물찾기">
+    <div class="hud-top">
+      <div class="hud-left">
+        <div class="pill pill-time" id="pillTime"><span class="ic" data-ic="clock"></span><span class="pill-lb">종료까지</span><b id="hudTime">--:--</b></div>
+        <div class="pill pill-gift"><span class="ic" data-ic="gift"></span><span class="pill-lb">남은 선물</span><b id="hudGifts">23</b><i>/ 23</i></div>
+      </div>
+      <div class="hud-right">
+        <span class="pill pill-me" id="hudMe"></span>
+        <button class="round-btn" id="btnHelp" type="button" aria-label="게임 안내"><span class="ic" data-ic="help"></span></button>
+        <button class="round-btn" id="btnBgmHud" type="button" aria-label="배경음악" aria-pressed="false"><span class="ic" data-ic="musicOff"></span></button>
+      </div>
+    </div>
+    <div class="hud-hint" id="hudHint"><span class="ic" data-ic="hand"></span><span id="hudHintText">드래그로 마을을 둘러보고, 휠로 확대해 보세요</span></div>
+    <button class="chip-btn clue-btn" id="btnClue" type="button" data-st="wait" disabled><span class="ic" data-ic="bulb"></span><span class="lb" id="clueLabel">힌트 01:00</span></button>
+    <div class="zoom-ctl">
+      <button class="round-btn" id="btnZoomIn" type="button" aria-label="확대"><span class="ic" data-ic="plus"></span></button>
+      <button class="round-btn" id="btnZoomOut" type="button" aria-label="축소"><span class="ic" data-ic="minus"></span></button>
+      <button class="round-btn" id="btnZoomFit" type="button" aria-label="마을 전체 보기"><span class="ic" data-ic="fit"></span></button>
+    </div>
+  </section>
+
+  <!-- ⑤ 당첨 결과 화면 -->
+  <section id="scr-result" class="screen" aria-label="당첨 결과">
+    <div class="glow" aria-hidden="true"></div>
+    <div class="twinkles" id="twinkles" aria-hidden="true"></div>
+    <canvas id="burst" class="burst" aria-hidden="true"></canvas>
+    <div class="flash" aria-hidden="true"></div>
+    <div class="opening" id="opening" aria-hidden="true"></div>
+    <div class="result" id="result">
+      <article class="card" id="card">
+        <canvas id="cardCv" width="1080" height="1440" role="img" aria-label="당첨 카드"></canvas>
+        <img id="cardImg" alt="" draggable="false">
+      </article>
+      <div class="result-side">
+        <p class="result-note" id="resultNote"></p>
+        <div class="result-actions">
+          <button class="btn btn-ghost" id="btnSave" type="button"><span class="ic" data-ic="save"></span>이미지 저장</button>
+        </div>
+        <button class="link-btn" id="btnHome" type="button">처음 화면으로</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 안내 띠 / 토스트 -->
+  <div class="banner" id="banner" role="status" aria-live="polite"></div>
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <!-- 모달: 게임 안내 -->
+  <div class="modal" id="mGuide" role="dialog" aria-modal="true" aria-labelledby="mGuideT">
+    <div class="panel modal-card">
+      <h2 id="mGuideT">보물찾기 안내</h2>
+      <ul class="guide">
+        <li><span class="ic" data-ic="hand"></span><div><b>마을을 둘러보세요</b><p>PC에서는 드래그와 마우스 휠로, 모바일에서는 손가락으로 이동하고 <span class="nb">확대·축소할</span> 수 있어요.</p></div></li>
+        <li><span class="ic" data-ic="gift"></span><div><b>선물상자는 모두 23개</b><p>한 사람당 하나의 선물만 선택할 수 있어요. 다른 사람이 선택한 선물은 고를 수 없어요.</p></div></li>
+        <li><span class="ic" data-ic="bulb"></span><div><b>꼭꼭 숨은 선물도 있어요</b><p>1분 동안 찾지 못하면 힌트 버튼이 활성화돼요.</p></div></li>
+        <li><span class="ic" data-ic="star"></span><div><b>마음에 드는 상자를 골라보세요!</b><p>꼭꼭 숨겨진 상자라고 해서 더 좋은 선물이 나오는 건 아니니 <span class="nb">편하게 골라보세요!</span></p></div></li>
+        <li><span class="ic" data-ic="lock"></span><div><b>한 번 선택하면 바꿀 수 없어요</b><p id="guideEnd">게임은 오후 6시에 종료돼요. 시간 내에 선택하지 못하면 꼴등 선물이 자동으로 배정돼요.</p></div></li>
+      </ul>
+      <button class="btn btn-primary btn-wide" id="btnGuideOk" type="button">선물 찾으러 가기</button>
+    </div>
+  </div>
+
+  <!-- 모달: 참여 안내(게임 시작 전 입장 화면에서 확인) -->
+  <div class="modal" id="mRules" role="dialog" aria-modal="true" aria-labelledby="mRulesT">
+    <div class="panel modal-card">
+      <h2 id="mRulesT">참여 안내</h2>
+      <dl class="rules">
+        <dt>게임 시간</dt><dd id="rulesTime">12월 24일 오후 5시부터 오후 6시까지 진행돼요. 모든 참여자가 같은 시각에 함께 끝나요.</dd>
+        <dt>선물 고르기</dt><dd id="rulesPick">마을 곳곳에 숨은 선물상자 23개 중 하나를 골라 열어 보세요. 한 사람이 하나만 고를 수 있고, 한 번 고르면 바꿀 수 없어요.</dd>
+        <dt>시간 안에 고르지 못하면</dt><dd id="rulesAuto">오후 6시까지 상자를 고르지 못하면 꼴등 선물이 자동으로 배정돼요.</dd>
+      </dl>
+      <button class="btn btn-primary btn-wide" id="btnRulesOk" type="button">확인했어요</button>
+    </div>
+  </div>
+
+  <!-- ④ 모달: 선물 선택 확인 -->
+  <div class="modal" id="mConfirm" role="dialog" aria-modal="true" aria-labelledby="mConfirmT">
+    <div class="panel modal-card center">
+      <div class="modal-art wiggle" id="confirmArt"></div>
+      <h2 id="mConfirmT">이 선물을 선택하시겠어요?</h2>
+      <p class="modal-desc" id="confirmDesc">한 번 선택하면 바꿀 수 없어요.</p>
+      <div class="modal-actions" id="confirmActions">
+        <button class="btn btn-ghost" id="btnMore" type="button">더 찾아보기</button>
+        <button class="btn btn-primary" id="btnPick" type="button">선택하기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 모달: 게임 종료 -->
+  <div class="modal" id="mEnded" role="dialog" aria-modal="true" aria-labelledby="mEndedT">
+    <div class="panel modal-card center">
+      <div class="modal-art" id="endedArt"></div>
+      <h2 id="mEndedT">게임이 종료되었어요</h2>
+      <p class="modal-desc">선물을 고르지 못한 분께는<br>선물이 자동으로 배정돼요.</p>
+      <button class="btn btn-primary btn-wide" id="btnEndedOk" type="button">내 선물 확인하기</button>
+    </div>
+  </div>
+
+  <!-- 모달: 이미지 저장 안내(길게 눌러 저장) -->
+  <div class="modal" id="mSave" role="dialog" aria-modal="true" aria-labelledby="mSaveT">
+    <div class="panel modal-card center">
+      <h2 id="mSaveT">이미지 저장</h2>
+      <p class="modal-desc">아래 카드를 <b>길게 누른 뒤</b><br>‘이미지 저장’을 선택해 주세요.</p>
+      <img class="save-img" id="saveImg" alt="당첨 카드" draggable="false">
+      <p class="modal-desc save-tip">‘이미지 저장’ 버튼이 나오지 않으면<br>캡쳐해서 동호회 단톡방에 올려주세요.</p>
+      <button class="btn btn-primary btn-wide" id="btnSaveClose" type="button">닫기</button>
+    </div>
+  </div>
+</div>
+
+<script src="config.js?v=cd679ccb"></script>
+<script src="js/vendor/supabase.js?v=cd679ccb"></script>
+<script src="js/data.js?v=cd679ccb"></script>
+<script src="js/village-core.js?v=cd679ccb"></script>
+<script src="js/village-scene.js?v=cd679ccb"></script>
+<script src="js/art.js?v=cd679ccb"></script>
+<script src="js/fx.js?v=cd679ccb"></script>
+<script src="js/audio.js?v=cd679ccb"></script>
+<script src="js/backend.js?v=cd679ccb"></script>
+<script src="js/app.js?v=cd679ccb"></script>
+</body>
+</html>

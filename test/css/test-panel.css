@@ -1,0 +1,22 @@
+/* ---------- 테스트 패널 (테스트 환경 전용 · 운영용 묶음에는 포함되지 않음) ---------- */
+.test { position: absolute; left: 0; top: 30%; z-index: 60; font-size: 13px; color: #E6ECFF; }
+.test.open { top: auto; left: 10px; bottom: 10px; }
+.test-tab { display: inline-flex; align-items: center; gap: 5px; writing-mode: vertical-rl; padding: 10px 4px 10px 3px; border-radius: 0 10px 10px 0; border: 1px solid #7C8CF0; border-left: 0; background: rgba(16, 21, 56, .9); color: #E6ECFF; font-size: 12px; font-weight: 700; letter-spacing: 1px; opacity: .88; }
+.test-tab:hover { opacity: 1; }
+.test-tab .ic { width: 14px; height: 14px; }
+.test-body { display: none; width: min(300px, calc(100vw - 20px)); max-height: min(78vh, 560px); overflow: auto; padding: 12px; border-radius: 14px; border: 1px solid #7C8CF0; background: rgba(16, 21, 56, .96); box-shadow: 0 16px 40px rgba(0, 0, 0, .5); }
+.test.open .test-tab { display: none; }
+.test.open .test-body { display: block; }
+.test-head { display: flex; justify-content: space-between; align-items: center; font-size: 14px; }
+.test-x { background: none; border: 1px solid #5463C7; color: #C9D4FF; border-radius: 8px; min-height: 30px; padding: 0 10px; font-size: 12.500px; }
+.test-clock { margin-top: 6px; padding: 6px 8px; border-radius: 8px; background: #0A0F33; color: #FFE08A; font-variant-numeric: tabular-nums; }
+.test-sec { margin: 10px 0 6px; color: #A9B6F5; font-weight: 700; }
+.test-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.test-chips button { min-height: 34px; padding: 0 10px; border-radius: 8px; border: 1px solid #5463C7; background: #1B2466; color: #E6ECFF; font-size: 13px; }
+.test-chips button:hover { background: #2B3690; }
+.test-chips button.on { background: #F2B33D; color: #2A1B0E; border-color: #F2B33D; font-weight: 700; }
+.test-note { margin-top: 10px; color: #98A5E0; line-height: 1.45; font-size: 12.500px; }
+@media (max-width: 640px) {
+  .test { top: 15%; }
+  .test.open { left: 8px; bottom: 8px; }
+}

@@ -1,0 +1,9 @@
+/* 글꼴: 나눔스퀘어라운드 — 프로젝트 안의 파일(fonts 폴더)에서 불러옵니다. 외부 서버에 의존하지 않습니다.
+   굵기 400 = 본문, 700 = 강조·라벨, 800 = 제목·버튼
+   NanumSquareRound — Copyright (c) 2017 NAVER Corporation. Font designed by Sandoll Communications Inc.
+   SIL Open Font License 1.1 로 배포되는 글꼴입니다. 라이선스 전문: fonts/OFL.txt, 확인 내역: fonts/NOTICE.txt
+   글꼴 파일을 배포할 때는 fonts 폴더의 OFL.txt 를 반드시 함께 올려 주세요. */
+@font-face { font-family: 'NanumSquareRound'; font-style: normal; font-weight: 400; font-display: swap; src: url('../fonts/NanumSquareRoundR.woff2') format('woff2'), url('../fonts/NanumSquareRoundR.woff') format('woff'); }
+@font-face { font-family: 'NanumSquareRound'; font-style: normal; font-weight: 700; font-display: swap; src: url('../fonts/NanumSquareRoundB.woff2') format('woff2'), url('../fonts/NanumSquareRoundB.woff') format('woff'); }
+@font-face { font-family: 'NanumSquareRound'; font-style: normal; font-weight: 800; font-display: swap; src: url('../fonts/NanumSquareRoundEB.woff2') format('woff2'), url('../fonts/NanumSquareRoundEB.woff') format('woff'); }
+:root { --font: 'NanumSquareRound', 'Apple SD Gothic Neo', 'Malgun Gothic', '맑은 고딕', 'Noto Sans KR', 'Segoe UI', Roboto, sans-serif; }
