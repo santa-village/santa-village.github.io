@@ -589,7 +589,7 @@
   /* 내 선물 정보(상품명·사진)는 선택이 확정된 뒤에만, 본인 것만 서버에서 받아 옵니다 */
   /* 서버가 '종료'를 알려 준 뒤인가. 서버는 종료를 알리기 전에 최종 배정을 먼저 끝내므로, 그 뒤에 받은 결과만 최종으로 봅니다 */
   function serverEnded() { return S.synced && RANK[S.phase] >= RANK.ended; }
-  function toResult(r, fin) { return { name: r.prize, img: r.image || '', quote: r.quote || '', gift: r.gift || null, auto: !!r.auto, changed: !!r.changed, hold: !!r.hold, final: !!fin }; }
+  function toResult(r, fin) { return { name: r.prize, img: r.image || '', quote: r.quote || '', gift: r.gift || null, auto: !!r.auto, changed: !!r.changed, final: !!fin }; }
   function loadResult() {
     if (myResult) return Promise.resolve(myResult);
     var tk = session.token, fin = serverEnded();
@@ -630,16 +630,16 @@
 
   /* 카드 아래 산타의 안내 상자. 종류: pre 종료 전 · wait 최종 확인 중 · up 더 좋은 선물로 바뀜 · keep 그대로 확정 · auto 고르지 못해 대신 고름 */
   var BOX = {
-    pre: { ic: 'santa', t: '아직 끝난 게 아니란다!', p: [['say', '허허, 자네의 선물이 더 좋아질지도 모르지!'], ['info', '미참여자가 있을 경우 일부 참여자의 선물이 더 좋은 선물로 변경될 수 있어요.'], ['key', '{end} 이후 최종 선물을 확인해 주세요!']] },
+    pre: { ic: 'santa', t: '아직 끝난 게 아니란다!', p: [['say', '허허, 마지막까지 어떤 행운이 찾아올지 모르지!'], ['info', '미참여자가 있을 경우, 일부 참여자의 선물이 더 좋은 선물로 변경될 수 있어요.'], ['key', '{end} 이후 최종 선물을 확인해 주세요!']] },
     wait: { ic: 'santa', t: '산타가 마지막으로 선물을 확인하고 있단다.', p: [['say', '잠시만 기다려 주겠니?']] },
     up: { ic: 'cheer', t: '산타가 다시 찾아왔단다!', p: [['say', '허허, 자네에게 행운이 한 번 더 찾아왔구나!'], ['say', '더 좋은 선물로 바꿔두었으니 확인해 보거라.']] },
     keep: { ic: 'tree', t: '자네의 선물이 확정되었단다!', p: [['say', '올 한 해도 참 고생 많았구나.\n행복한 크리스마스 보내거라!']] },
     auto: { ic: 'gift', t: '내가 대신 골라두었단다!', p: [['say', '바쁜 자네를 위해 선물을 챙겨두었지.\n내년에는 꼭 만나자꾸나!']] }
   };
   function boxKind(res) {
-    if (RANK[phase] < RANK.ended) return res.hold ? '' : 'pre';   // 종료 전: 종료 때 선물이 바뀌지 않는 회원에게는 띄우지 않음
+    if (RANK[phase] < RANK.ended) return 'pre';                   // 종료 전: 모든 회원에게 같은 안내
     if (!res.final || upRes) return 'wait';                       // 최종 결과를 받기 전, 또는 깜짝 선물 안내를 아직 확인하지 않은 동안
-    return res.hold ? 'keep' : res.auto ? 'auto' : res.changed ? 'up' : 'keep';
+    return res.auto ? 'auto' : res.changed ? 'up' : 'keep';
   }
   function footText() { return myResult && !myResult.final ? '※ 최종 선물은 ' + fmtTime(S.end) + '에 확정됩니다.' : ''; }
   var boxKey = null, cardFoot = null;
