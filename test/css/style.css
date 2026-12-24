@@ -165,6 +165,7 @@ body[data-screen="hunt"] #village .gift-hit { pointer-events: all; }
 .modal-card.center { text-align: center; }
 .modal-card h2 { font-weight: 800; font-size: 23px; line-height: 1.35; color: var(--red-d); margin-bottom: 10px; }
 .modal-desc { font-size: 15.500px; color: #5C4030; margin-bottom: 18px; }
+.modal-desc.tight { margin-bottom: 8px; }
 .modal-actions { display: flex; gap: 10px; }
 .modal-actions .btn { flex: 1; padding: 0 10px; }
 .modal-art { width: 132px; height: 132px; margin: -4px auto 6px; }

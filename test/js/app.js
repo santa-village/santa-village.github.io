@@ -158,7 +158,7 @@
   }
   var bannerT = 0;
   function banner(msg, ms) { var b = $('banner'); b.textContent = msg; b.classList.add('on'); clearTimeout(bannerT); bannerT = setTimeout(function () { b.classList.remove('on'); }, ms || 4800); }
-  var MODALS = ['mGuide', 'mConfirm', 'mEnded', 'mRules', 'mSave'];
+  var MODALS = ['mGuide', 'mConfirm', 'mEnded', 'mRules', 'mSave', 'mUpgrade'];
   function openModal(id, focusId) {
     var m = $(id); m.classList.add('on');
     var b = focusId ? $(focusId) : m.querySelector('.btn-primary');
@@ -608,8 +608,9 @@
       if (!me || session.token !== tk || screen !== 'result' || myResult !== old) return;
       if (r && r.ok && (r.prize !== old.name || !!r.changed !== old.changed)) {
         myResult = { name: r.prize, img: r.image || '', quote: r.quote || '', gift: r.gift || null, auto: !!r.auto, changed: !!r.changed };
+        var pop = myResult.changed && !upSeen();          // 더 좋은 선물로 바뀐 참여자: 산타의 깜짝 선물 안내를 먼저
         reveal(false, myResult);
-        if (myResult.changed) toast('선물이 더 좋은 것으로 바뀌었어요!', 4200);
+        if (myResult.changed && !pop) toast('선물이 더 좋은 것으로 바뀌었어요!', 4200);
       } else again();
     }, again);
   }
@@ -629,7 +630,25 @@
       setTimeout(function () { if (me && screen !== 'result') showResult(animate); }, 1500);
     });
   }
+  /* 종료 처리에서 더 좋은 선물로 바뀐 참여자에게는, 바뀐 선물을 보여 주기 전에 산타의 깜짝 선물 안내를 한 번 띄웁니다.
+     (기기마다 게임 한 판에 한 번. 선물이 바뀌지 않은 참여자와 고르지 못한 참여자에게는 뜨지 않습니다) */
+  var UKEY = SKEY + ':upgrade', upRes = null;
+  function upMark() { return me ? me.name + '|' + S.end : ''; }
+  function upSeen() { return !!me && sGet(LS, UKEY) === upMark(); }
+  function askUpgrade(res) {
+    upRes = res;
+    if ($('mUpgrade').classList.contains('on')) return;
+    closeModals(); openModal('mUpgrade', 'btnUpgradeOk'); Sound.sfx('notice');
+  }
+  $('btnUpgradeOk').addEventListener('click', function () {
+    var res = upRes; upRes = null;
+    closeModal('mUpgrade');
+    if (!me) return;
+    sSet(LS, UKEY, upMark());
+    if (res && myResult === res) reveal(true, res); else route();
+  });
   function reveal(animate, res) {
+    if (res.changed && !upSeen()) { askUpgrade(res); return; }
     closeModals();
     var g = res.gift ? giftInfo(res.gift) : null, scr = $('scr-result');
     var cv = $('cardCv'); cv.classList.remove('ready'); cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
@@ -751,7 +770,7 @@
     if (ph === 'live') notices(t);
     clueTick();
   }
-  function modalOpenExceptConfirm() { return ['mGuide', 'mEnded', 'mSave'].some(function (id) { return $(id).classList.contains('on'); }); }
+  function modalOpenExceptConfirm() { return ['mGuide', 'mEnded', 'mSave', 'mUpgrade'].some(function (id) { return $(id).classList.contains('on'); }); }
   function onPhase(prev, ph) {
     updateEntry();
     pollSoon(0);                                   // 단계가 바뀌는 순간 서버에 바로 확인
@@ -813,6 +832,7 @@
   each(document.querySelectorAll('[data-ic]'), function (el) { el.innerHTML = Art.icon[el.getAttribute('data-ic')] || ''; });
   $('santa').innerHTML = Art.santa();
   $('endedArt').innerHTML = Art.santa();
+  $('upgradeArt').innerHTML = Art.santa();
   each(document.querySelectorAll('.pill-gift i'), function (el) { el.textContent = '/ ' + V.gifts.length; });
   $('twinkles').innerHTML = [[8, 16, 16, 0], [19, 62, 11, 1.3], [12, 84, 14, 2.4], [27, 30, 9, .7], [31, 90, 10, 3.1], [44, 7, 12, 1.9], [58, 94, 13, .4], [69, 9, 10, 2.8], [74, 78, 9, 1.6], [83, 24, 15, 3.3], [90, 58, 11, .9], [93, 88, 13, 2.1], [4, 44, 9, 3.6], [96, 40, 9, 1.1]]
     .map(function (t) { return '<i style="left:' + t[0] + '%;top:' + t[1] + '%;--s:' + t[2] + 'px;--d:-' + t[3] + 's"></i>'; }).join('');
