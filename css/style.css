@@ -165,6 +165,7 @@ body[data-screen="hunt"] #village .gift-hit { pointer-events: all; }
 .modal-card.center { text-align: center; }
 .modal-card h2 { font-weight: 800; font-size: 23px; line-height: 1.35; color: var(--red-d); margin-bottom: 10px; }
 .modal-desc { font-size: 15.500px; color: #5C4030; margin-bottom: 18px; }
+.modal-desc.tight { margin-bottom: 8px; }
 .modal-actions { display: flex; gap: 10px; }
 .modal-actions .btn { flex: 1; padding: 0 10px; }
 .modal-art { width: 132px; height: 132px; margin: -4px auto 6px; }
@@ -207,7 +208,7 @@ body[data-screen="hunt"] #village .gift-hit { pointer-events: all; }
 #scr-result.st-card .result { opacity: 1; pointer-events: auto; transition: opacity .4s; }
 #scr-result.st-card .card { animation: cardIn .7s cubic-bezier(.2, 1.3, .4, 1) both; }
 /* 당첨 엽서: 캔버스 한 장(저장되는 PNG와 같은 그림) */
-.card { position: relative; flex: none; width: min(400px, 88vw, calc((100vh - 232px) * .75)); width: min(400px, 88vw, calc((100dvh - 232px) * .75)); min-width: 228px; aspect-ratio: 3 / 4; margin-top: 4px; border-radius: 4.4% / 3.3%; overflow: hidden; background: #FBF0D9; box-shadow: 0 0 0 1px rgba(255, 233, 176, .3), 0 0 60px rgba(255, 224, 138, .2), 0 26px 50px rgba(3, 5, 30, .6); }
+.card { position: relative; flex: none; width: min(400px, 88vw, calc((100vh - 232px) * .75)); width: var(--card-w, min(400px, 88vw, calc((100dvh - 232px) * .75))); min-width: 228px; aspect-ratio: 3 / 4; margin-top: 4px; border-radius: 4.4% / 3.3%; overflow: hidden; background: #FBF0D9; box-shadow: 0 0 0 1px rgba(255, 233, 176, .3), 0 0 60px rgba(255, 224, 138, .2), 0 26px 50px rgba(3, 5, 30, .6); }
 .card canvas { display: block; width: 100%; height: 100%; opacity: 0; transition: opacity .35s; }
 .card canvas.ready { opacity: 1; }
 /* 같은 그림을 img 로 겹쳐 둠: 길게 누르면 어느 브라우저에서나 이미지 저장 메뉴가 나옴 */
@@ -218,7 +219,25 @@ body[data-screen="hunt"] #village .gift-hit { pointer-events: all; }
 [hidden] { display: none !important; }
 .result-note { white-space: pre-line; min-height: 0; font-size: 14.500px; color: #DCE7FF; text-align: center; }
 .result-note:empty { display: none; }
-.result-actions { display: flex; gap: 10px; width: min(400px, 88vw); flex: none; margin-top: 2px; }
+/* 카드 아래 산타의 안내 상자: 카드와 같은 너비, 반투명 남색 바탕에 얇은 금색 테두리 */
+.santa-box { position: relative; flex: none; width: var(--col-w, min(400px, 88vw)); padding: 13px 16px 14px; border: 1px solid rgba(240, 207, 134, .8); border-radius: 16px; background: rgba(12, 18, 56, .76); text-align: center; display: flex; flex-direction: column; justify-content: center; }
+.sb-title { margin: 0 0 9px; font-size: 17px; line-height: 1.45; color: #FFE08A; text-wrap: balance; }
+.sb-title b { font-weight: 800; }
+.sb-ic { display: inline-block; width: 30px; height: 30px; margin: -6px 7px -6px 0; vertical-align: -8px; }
+.sb-ic svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.sb-body p { margin: 0; font-size: 14.500px; line-height: 1.5; white-space: pre-line; text-wrap: balance; }
+.sb-body p + p { margin-top: 7px; }
+.sb-say { color: #FFF4D6; font-weight: 700; }
+.sb-info { color: #E6ECFA; font-weight: 400; }
+.sb-key { color: #FFE08A; font-weight: 800; }
+/* 최종 선물을 확인하는 동안: 바뀌기 전 카드가 최종처럼 보이지 않도록 흐리게 */
+#scr-result.st-wait .card canvas.ready, #scr-result.st-wait .card img.ready { opacity: .5; }
+/* 더 좋은 선물로 바뀐 것을 처음 볼 때 한 번: 금빛 반짝임(2.6초 안에 끝남) */
+.cheer { position: absolute; inset: 0; z-index: 6; display: none; overflow: hidden; pointer-events: none; }
+#scr-result.st-cheer .cheer { display: block; }
+.cheer i { position: absolute; width: var(--s); height: var(--s); background: #FFE08A; clip-path: polygon(50% 0, 58% 42%, 100% 50%, 58% 58%, 50% 100%, 42% 58%, 0 50%, 42% 42%); opacity: 0; animation: cheer 1.5s ease-out both; animation-delay: var(--d); }
+#scr-result.st-cheer .card { animation: cardIn .7s cubic-bezier(.2, 1.3, .4, 1) both, cardGlow 2.3s ease-in-out .2s both; }
+.result-actions { display: flex; gap: 10px; width: var(--col-w, min(400px, 88vw)); flex: none; margin-top: 2px; }
 .result-actions .btn { flex: 1; padding: 0 8px; font-size: 18px; min-height: 52px; }
 
 /* ---------- 반응형 ---------- */
@@ -271,6 +290,15 @@ body[data-screen="hunt"] #village .gift-hit { pointer-events: all; }
   .rules { margin: 2px 0 12px; }
   .rules dt { font-size: 15px; margin-top: 8px; }
   .rules dd { font-size: 13.5px; line-height: 1.45; }
+  .result { gap: 10px; }
+  .result-side { gap: 8px; }
+  .santa-box { padding: 10px 14px 11px; }
+  .sb-title { font-size: 16px; margin-bottom: 6px; }
+  .sb-ic { width: 26px; height: 26px; margin: -5px 6px -5px 0; vertical-align: -7px; }
+  .sb-body p { font-size: 13.500px; line-height: 1.45; }
+  .sb-body p + p { margin-top: 5px; }
+  .result-actions .btn { min-height: 48px; }
+  .result-side .link-btn { min-height: 38px; }
 }
 @media (max-height: 740px) and (min-aspect-ratio: 5/4) {
   .entry { flex-direction: row; align-items: center; gap: clamp(16px, 4vw, 56px); }
@@ -278,6 +306,7 @@ body[data-screen="hunt"] #village .gift-hit { pointer-events: all; }
   .entry-panel { margin: 22px 0 12px; }
   .result { flex-direction: row; align-items: center; gap: clamp(18px, 4vw, 48px); }
   .result-side { width: min(350px, 40vw); }
+  .santa-box { width: 100%; }
   .result-actions { width: 100%; flex-direction: column; }
   .result-actions .btn { flex: none; }
   .card { margin-top: 0; width: min(400px, 46vw, calc((100vh - 44px) * .75)); width: min(400px, 46vw, calc((100dvh - 44px) * .75)); }
@@ -302,9 +331,13 @@ body[data-screen="hunt"] #village .gift-hit { pointer-events: all; }
 @keyframes bodyPop { 0% { transform: scale(1); } 40% { transform: scale(1.1, .9); } 100% { transform: scale(1); } }
 @keyframes flash { 0% { opacity: 0; } 18% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes cardIn { from { transform: translateY(60px) scale(.6) rotate(-4deg); opacity: 0; } to { transform: translateY(0) scale(1) rotate(0); opacity: 1; } }
+@keyframes cheer { 0% { opacity: 0; transform: translateY(-14px) scale(.3) rotate(0); } 30% { opacity: .95; } 100% { opacity: 0; transform: translateY(22px) scale(1) rotate(50deg); } }
+@keyframes cardGlow { 0%, 100% { box-shadow: 0 0 0 1px rgba(255, 233, 176, .3), 0 0 60px rgba(255, 224, 138, .2), 0 26px 50px rgba(3, 5, 30, .6); } 45% { box-shadow: 0 0 0 2px rgba(255, 233, 176, .85), 0 0 70px rgba(255, 224, 138, .55), 0 26px 50px rgba(3, 5, 30, .6); } }
 
 @media (prefers-reduced-motion: reduce) {
   .stars, .santa, .santa-wave, .santa-eyes, .clue-btn, .modal-art.wiggle svg, .pill-time.warn, .dialog.ready .dialog-next { animation: none; }
   #scr-result.st-shake .opening svg { animation-duration: .01s; }
   .twinkles i { animation: none; opacity: .5; }
+  #scr-result.st-cheer .cheer { display: none; }
+  #scr-result.st-cheer .card { animation: none; }
 }

@@ -156,7 +156,7 @@
   }
   var bannerT = 0;
   function banner(msg, ms) { var b = $('banner'); b.textContent = msg; b.classList.add('on'); clearTimeout(bannerT); bannerT = setTimeout(function () { b.classList.remove('on'); }, ms || 4800); }
-  var MODALS = ['mGuide', 'mConfirm', 'mEnded', 'mRules', 'mSave'];
+  var MODALS = ['mGuide', 'mConfirm', 'mEnded', 'mRules', 'mSave', 'mUpgrade'];
   function openModal(id, focusId) {
     var m = $(id); m.classList.add('on');
     var b = focusId ? $(focusId) : m.querySelector('.btn-primary');
@@ -585,31 +585,109 @@
   /* ---------- ⑤ 결과 ---------- */
   var revealT1 = 0, revealT2 = 0, cardBlob = null, cardToken = 0;
   /* 내 선물 정보(상품명·사진)는 선택이 확정된 뒤에만, 본인 것만 서버에서 받아 옵니다 */
+  /* 서버가 '종료'를 알려 준 뒤인가. 서버는 종료를 알리기 전에 최종 배정을 먼저 끝내므로, 그 뒤에 받은 결과만 최종으로 봅니다 */
+  function serverEnded() { return S.synced && RANK[S.phase] >= RANK.ended; }
+  function toResult(r, fin) { return { name: r.prize, img: r.image || '', quote: r.quote || '', gift: r.gift || null, auto: !!r.auto, changed: !!r.changed, final: !!fin }; }
   function loadResult() {
     if (myResult) return Promise.resolve(myResult);
-    var tk = session.token;
+    var tk = session.token, fin = serverEnded();
     return API.result(tk).then(function (r) {
       if (r && r.ok) {
-        var res = { name: r.prize, img: r.image || '', gift: r.gift || null, auto: !!r.auto, changed: !!r.changed };
+        var res = toResult(r, fin);
         if (session.token === tk) myResult = res;
         return res;
       }
       var e = new Error('result'); e.kind = r && r.error; throw e;
     });
   }
-  /* 종료 처리에서 내 선물이 더 좋은 것으로 바뀔 수 있어, 종료 순간 결과 화면에 있던 사람은 다시 확인합니다 */
-  function recheckResult(n) {
-    if (!me || !myResult || screen !== 'result') return;
-    var old = myResult, tk = session.token;
-    var again = function () { if (n < 2) setTimeout(function () { recheckResult(n + 1); }, 6000); };
-    API.result(tk).then(function (r) {
-      if (!me || session.token !== tk || screen !== 'result' || myResult !== old) return;
-      if (r && r.ok && (r.prize !== old.name || !!r.changed !== old.changed)) {
-        myResult = { name: r.prize, img: r.image || '', gift: r.gift || null, auto: !!r.auto, changed: !!r.changed };
-        reveal(false, myResult);
-        if (myResult.changed) toast('선물이 더 좋은 것으로 바뀌었어요!', 4200);
-      } else again();
-    }, again);
+  /* 종료 뒤 최종 결과 확인: 종료 시각이 지났는데 아직 최종 결과를 받지 못한 동안 되풀이해서 부릅니다(결과 화면의 시계가 부름).
+     서버가 종료를 알려 준 것을 먼저 확인하고, 그 다음에 받은 결과만 최종으로 표시합니다. 실패하면 간격을 두고 다시 시도합니다. */
+  var finBusy = false, finAt = 0, finFails = 0;
+  function finalize() {
+    if (finBusy || Date.now() < finAt || !me || !myResult || myResult.final) return;
+    finBusy = true;
+    var tk = session.token, old = myResult;
+    var later = function () { finBusy = false; finFails++; finAt = Date.now() + Math.min(6000, 800 + 700 * finFails); };
+    (serverEnded() ? Promise.resolve() : pollFresh()).then(function () {
+      if (!serverEnded()) { later(); return; }
+      return API.result(tk).then(function (r) {
+        if (!me || session.token !== tk || myResult !== old) { finBusy = false; return; }
+        if (!(r && r.ok)) {
+          if (r && r.error === 'auth') { finBusy = false; expireSession(); return; }
+          if (r && r.error === 'expired') { finBusy = false; pollSoon(0); return; }
+          later(); return;
+        }
+        finBusy = false; finFails = 0; finAt = 0;
+        myResult = toResult(r, true);
+        if (screen !== 'result') return;
+        if (myResult.changed && !upSeen()) askUpgrade(myResult);   // 더 좋은 선물로 바뀜: 산타의 깜짝 선물 안내를 먼저(확인하면 새 카드를 엽니다)
+        else refreshResult(myResult);                               // 그 밖에는 화면을 연 채로 카드 그림과 안내만 최종으로 바꿈
+      });
+    }).then(null, later);
+  }
+
+  /* 카드 아래 산타의 안내 상자. 종류: pre 종료 전 · wait 최종 확인 중 · up 더 좋은 선물로 바뀜 · keep 그대로 확정 · auto 고르지 못해 대신 고름 */
+  var BOX = {
+    pre: { ic: 'santa', t: '아직 끝난 게 아니란다!', p: [['say', '허허, 마지막까지 어떤 행운이 찾아올지 모르지!'], ['info', '미참여자가 있을 경우, 일부 참여자의 선물이 더 좋은 선물로 변경될 수 있어요.'], ['key', '{end} 이후 최종 선물을 확인해 주세요!']] },
+    wait: { ic: 'santa', t: '산타가 마지막으로 선물을 확인하고 있단다.', p: [['say', '잠시만 기다려 주겠니?']] },
+    up: { ic: 'cheer', t: '산타가 다시 찾아왔단다!', p: [['say', '허허, 자네에게 행운이 한 번 더 찾아왔구나!'], ['say', '더 좋은 선물로 바꿔두었으니 확인해 보거라.']] },
+    keep: { ic: 'tree', t: '자네의 선물이 확정되었단다!', p: [['say', '올 한 해도 참 고생 많았구나.\n행복한 크리스마스 보내거라!']] },
+    auto: { ic: 'gift', t: '내가 대신 골라두었단다!', p: [['say', '바쁜 자네를 위해 선물을 챙겨두었지.\n내년에는 꼭 만나자꾸나!']] }
+  };
+  function boxKind(res) {
+    if (RANK[phase] < RANK.ended) return 'pre';                   // 종료 전: 모든 회원에게 같은 안내
+    if (!res.final || upRes) return 'wait';                       // 최종 결과를 받기 전, 또는 깜짝 선물 안내를 아직 확인하지 않은 동안
+    return res.auto ? 'auto' : res.changed ? 'up' : 'keep';
+  }
+  function footText() { return myResult && !myResult.final ? '※ 최종 선물은 ' + fmtTime(S.end) + '에 확정됩니다.' : ''; }
+  var boxKey = null, cardFoot = null;
+  /* 카드 크기 맞춤(세로 화면): 카드 아래 영역의 실제 높이를 재서 정합니다.
+     ① 전부 한 화면에 들어오면 그 크기로(스크롤 없음). ② 그러려면 카드가 너무 작아지는 낮은 화면에서는,
+        카드·안내 상자·이미지 저장 버튼까지 첫 화면에 들어오는 크기로 두고(평소 너비의 85%까지) 나머지는 조금 내려서 봅니다.
+     가로로 넓고 낮은 화면(카드 옆에 안내가 놓이는 배치)의 카드 크기는 CSS가 따로 정합니다. */
+  function fitResult() {
+    var scr = $('scr-result'), wrap = $('result'), side = $('resultSide'), btn = $('btnSave'), cs = window.getComputedStyle(wrap);
+    var H = wrap.clientHeight, W = wrap.clientWidth;
+    if (!H || !W) return;
+    var padT = parseFloat(cs.paddingTop) || 26, padB = parseFloat(cs.paddingBottom) || 14, gap = parseFloat(cs.rowGap) || 12;
+    var nominal = Math.floor(Math.min(400, W * .88)), sideH, w;
+    var measure = function (col) {   // 안내 상자·버튼 너비를 col 로 두었을 때 카드 아래 영역의 높이와, 그에 맞는 카드 너비
+      scr.style.setProperty('--col-w', col + 'px');
+      sideH = side.offsetHeight;
+      var firstH = btn.getBoundingClientRect().bottom - side.getBoundingClientRect().top;   // 안내 상자 + 이미지 저장 버튼
+      var all = (H - padT - padB - gap * 3 - 4 - sideH) * .75, first = (H - padT - gap * 2 - 4 - firstH - 12) * .75;
+      return Math.floor(Math.max(228, Math.min(nominal, Math.max(all, Math.min(first, nominal * .85)))));
+    };
+    w = measure(nominal);
+    if (!sideH) return;
+    // 안내 상자·버튼도 카드와 같은 너비로 맞춤. 다만 좁히면 글이 한 줄 더 넘어가는 경우에는 원래 너비를 유지
+    if (w < nominal) { var h0 = sideH, w1 = measure(w); if (sideH > h0 || w1 !== w) w = measure(nominal); }
+    scr.style.setProperty('--card-w', w + 'px');
+  }
+  function syncBox() {
+    if (!me || !myResult) return;
+    var kind = boxKind(myResult), key = kind + '|' + S.end, box = $('santaBox'), b = BOX[kind];
+    if (key !== boxKey) {
+      var wasWait = boxKey !== null && boxKey.indexOf('wait|') === 0, prevH = box.hidden ? 0 : box.offsetHeight;
+      boxKey = key;
+      box.hidden = !b;
+      box.style.minHeight = '';
+      if (b) {
+        box.setAttribute('data-kind', kind);
+        $('sbIcon').innerHTML = Art.mini[b.ic];
+        $('sbTitle').textContent = b.t;
+        var body = $('sbBody'); body.textContent = '';
+        b.p.forEach(function (p) { var el = document.createElement('p'); el.className = 'sb-' + p[0]; el.textContent = p[1].replace('{end}', fmtTime(S.end)); body.appendChild(el); });
+        // 확인 중에는 상자 높이를 그대로 두어, 1~2초 사이에 카드 크기가 두 번 바뀌지 않게 함
+        if (kind === 'wait' && !wasWait && prevH) box.style.minHeight = prevH + 'px';
+      }
+      $('scr-result').classList.toggle('st-wait', kind === 'wait');
+      $('btnSave').disabled = kind === 'wait';              // 최종 확인 중에는 저장을 잠시 막음
+      if (kind === 'wait') closeModal('mSave');
+      fitResult();
+      if (screen === 'result' && cardFoot !== null && cardFoot !== footText()) redrawCard();   // 종료 시각이 바뀌었으면 카드 아래 안내도 새로 그림
+    }
+    if (kind === 'wait' && !upRes) finalize();
   }
   function showResult(animate) {
     if (resultBusy || !me) return;
@@ -627,177 +705,83 @@
       setTimeout(function () { if (me && screen !== 'result') showResult(animate); }, 1500);
     });
   }
+  /* 종료 처리에서 더 좋은 선물로 바뀐 참여자에게는, 바뀐 선물을 보여 주기 전에 산타의 깜짝 선물 안내를 한 번 띄웁니다.
+     (기기마다 게임 한 판에 한 번. 선물이 바뀌지 않은 참여자와 고르지 못한 참여자에게는 뜨지 않습니다) */
+  var UKEY = SKEY + ':upgrade', upRes = null, cheerNext = false, cheerT = 0;
+  function cheerOnce() {   // 금빛 반짝임: 2.6초 안에 끝나고, 깜짝 선물 안내를 확인한 직후에만 한 번 나옵니다
+    if (reduceMotion) return;
+    var scr = $('scr-result');
+    scr.classList.remove('st-cheer'); void scr.offsetWidth; scr.classList.add('st-cheer');
+    clearTimeout(cheerT); cheerT = setTimeout(function () { scr.classList.remove('st-cheer'); }, 2700);
+  }
+  function upMark() { return me ? me.name + '|' + S.end : ''; }
+  function upSeen() { return !!me && sGet(LS, UKEY) === upMark(); }
+  function askUpgrade(res) {
+    upRes = res;
+    if ($('mUpgrade').classList.contains('on')) return;
+    closeModals(); openModal('mUpgrade', 'btnUpgradeOk'); Sound.sfx('notice');
+  }
+  $('btnUpgradeOk').addEventListener('click', function () {
+    var res = upRes; upRes = null;
+    closeModal('mUpgrade');
+    if (!me) return;
+    sSet(LS, UKEY, upMark());
+    cheerNext = true;
+    if (res && myResult === res) reveal(true, res); else route();
+  });
   function reveal(animate, res) {
+    if (res.changed && !upSeen()) { askUpgrade(res); return; }
+    var cheer = cheerNext && res.changed; cheerNext = false;
     closeModals();
     var g = res.gift ? giftInfo(res.gift) : null, scr = $('scr-result');
     var cv = $('cardCv'); cv.classList.remove('ready'); cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
     var ci = $('cardImg'); ci.classList.remove('ready'); ci.removeAttribute('src');
-    cv.setAttribute('aria-label', '축하합니다! ' + me.name + '님이 찾은 선물은 ' + res.name + '입니다.');
-    $('resultNote').textContent = (res.auto ? '시간 안에 고르지 못해 선물이 자동으로 배정되었어요.\n' : res.changed ? '고르지 못한 분이 있어, 더 좋은 선물로 바뀌었어요!\n' : '') + '결과는 ' + fmtDate(S.until) + '까지 볼 수 있어요.';
+    cv.setAttribute('aria-label', cardLabel(res));
+    $('resultNote').textContent = '결과는 ' + fmtDate(S.until) + '까지 볼 수 있어요.';
     $('opening').innerHTML = Art.bigGift(V.PAL[g ? g.pal : 0], 'O');
-    scr.classList.remove('st-shake', 'st-open', 'st-card');
+    scr.classList.remove('st-shake', 'st-open', 'st-card', 'st-cheer');
     go('result');
     FX.Burst.start($('burst'));
-    clearTimeout(revealT1); clearTimeout(revealT2);
-    cardBlob = null;
-    drawCard(++cardToken, function (b, tk) { if (tk === cardToken) cardBlob = b; });
+    clearTimeout(revealT1); clearTimeout(revealT2); clearTimeout(cheerT);
+    redrawCard();
+    boxKey = null; syncBox();
     if (animate && !reduceMotion) {
       void scr.offsetWidth; scr.classList.add('st-shake'); Sound.sfx('shake');
       revealT1 = setTimeout(function () {
         scr.classList.add('st-open'); Sound.sfx('open');
         var r = $('opening').getBoundingClientRect(); FX.Burst.boom(r.left + r.width / 2, r.top + r.height * .45);
-        revealT2 = setTimeout(function () { scr.classList.add('st-card'); markSeen(); }, 950);
+        revealT2 = setTimeout(function () { scr.classList.add('st-card'); markSeen(); if (cheer) cheerOnce(); }, 950);
       }, 1350);
-    } else { scr.classList.add('st-card'); FX.Burst.rain(); markSeen(); }
+    } else { scr.classList.add('st-card'); FX.Burst.rain(); markSeen(); if (cheer) cheerOnce(); }
   }
+  /* 카드를 새로 그림: 이전에 만들어 둔 저장용 이미지를 버려, 바뀌기 전 그림이 저장되는 일이 없게 합니다 */
+  function redrawCard() { cardBlob = null; drawCard(++cardToken, function (b, tk) { if (tk === cardToken) cardBlob = b; }); }
+  function cardLabel(res) { return '축하합니다! ' + me.name + '님이 찾은 선물은 ' + res.name + '입니다. 산타의 한마디: ' + (SantaCard.cleanQuote(res.quote) || SantaCard.DEFAULT_QUOTE); }
+  function refreshResult(res) { $('cardCv').setAttribute('aria-label', cardLabel(res)); redrawCard(); boxKey = null; syncBox(); }
   function markSeen() { if (me && !session.seen) { session.seen = true; saveSession(); } }
   $('btnHome').addEventListener('click', function () { logout(); go('entry'); });
 
-  /* 당첨 엽서 — 화면에 보이는 카드와 저장되는 PNG는 같은 그림입니다(1080×1440).
-     상품 사진은 가로세로 비율을 그대로 유지한 채 액자 안에 맞춰 넣습니다(자르거나 늘리지 않음). */
+  /* 당첨 엽서 — 화면에 보이는 카드와 저장되는 PNG는 같은 그림입니다(1080×1440). 그림 자체는 js/card.js 가 그립니다. */
   function imgSrc(p) { return /^\s*</.test(p.img) ? svgUrl(p.img) : p.img; }   // SVG 문자열 또는 이미지 파일 경로
-  function rr(x, a, b, w, h, r) { x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r); x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath(); }
-  function dot(x, cx, cy, r) { x.beginPath(); x.arc(cx, cy, r, 0, 6.2832); x.fill(); }
-  function spark(x, cx, cy, r) { x.beginPath(); x.moveTo(cx, cy - r); x.quadraticCurveTo(cx + r * .14, cy - r * .14, cx + r, cy); x.quadraticCurveTo(cx + r * .14, cy + r * .14, cx, cy + r); x.quadraticCurveTo(cx - r * .14, cy + r * .14, cx - r, cy); x.quadraticCurveTo(cx - r * .14, cy - r * .14, cx, cy - r); x.fill(); }
-  function hollyLeaf(x, ang, len) {
-    var w = len * .3, g;
-    x.save(); x.rotate(ang);
-    g = x.createLinearGradient(0, -w, len, w); g.addColorStop(0, '#3C9C6C'); g.addColorStop(1, '#1F6B4A');
-    x.fillStyle = g; x.beginPath(); x.moveTo(0, 0);
-    x.quadraticCurveTo(len * .08, -w * .9, len * .2, -w); x.quadraticCurveTo(len * .34, -w * .42, len * .5, -w * 1.05); x.quadraticCurveTo(len * .66, -w * .42, len * .8, -w * .8); x.quadraticCurveTo(len * .9, -w * .3, len, 0);
-    x.quadraticCurveTo(len * .9, w * .3, len * .8, w * .8); x.quadraticCurveTo(len * .66, w * .42, len * .5, w * 1.05); x.quadraticCurveTo(len * .34, w * .42, len * .2, w); x.quadraticCurveTo(len * .08, w * .9, 0, 0);
-    x.fill();
-    x.strokeStyle = 'rgba(200,238,212,.75)'; x.lineWidth = 2.5; x.lineCap = 'round'; x.beginPath(); x.moveTo(len * .1, 0); x.lineTo(len * .88, 0); x.stroke();
-    x.restore();
-  }
-  function holly(x, cx, cy, flip, sc) {
-    x.save(); x.translate(cx, cy); x.scale(flip * sc, flip * sc);
-    hollyLeaf(x, -.2, 118); hollyLeaf(x, 1.32, 104); hollyLeaf(x, .56, 84);
-    [[2, 2, 15], [25, 17, 13], [5, 27, 13]].forEach(function (b) {
-      x.fillStyle = '#8E2231'; dot(x, b[0] + 1.5 * flip, b[1] + 2.5 * flip, b[2]);
-      x.fillStyle = '#D8433F'; dot(x, b[0], b[1], b[2]);
-      x.fillStyle = 'rgba(255,255,255,.75)'; dot(x, b[0] - b[2] * .35 * flip, b[1] - b[2] * .35 * flip, b[2] * .28);
-    });
-    x.restore();
-  }
-  function bow(x, cx, cy, sc) {
-    x.save(); x.translate(cx, cy); x.scale(sc, sc);
-    x.fillStyle = '#A52C34';
-    [-1, 1].forEach(function (k) { x.beginPath(); x.moveTo(k * 4, 6); x.lineTo(k * 38, 34); x.lineTo(k * 26, 36); x.lineTo(k * 24, 48); x.lineTo(-k * 4, 14); x.closePath(); x.fill(); });
-    [-1, 1].forEach(function (k) {
-      x.fillStyle = k < 0 ? '#D8433F' : '#C83C40'; x.beginPath(); x.moveTo(0, 0); x.bezierCurveTo(k * 20, -46, k * 88, -44, k * 80, 0); x.bezierCurveTo(k * 88, 36, k * 22, 30, 0, 0); x.fill();
-      x.fillStyle = 'rgba(122,31,40,.4)'; x.beginPath(); x.moveTo(k * 12, -2); x.bezierCurveTo(k * 30, -22, k * 58, -22, k * 62, 0); x.bezierCurveTo(k * 56, 14, k * 28, 12, k * 12, -2); x.fill();
-    });
-    x.fillStyle = '#E2524E'; rr(x, -15, -18, 30, 36, 10); x.fill(); x.strokeStyle = '#F0CF86'; x.lineWidth = 3; x.stroke();
-    x.restore();
-  }
-  function stamp(x, cx, cy, FONT) {
-    var i;
-    x.save(); x.translate(cx, cy); x.rotate(.08);
-    x.shadowColor = 'rgba(90,50,20,.28)'; x.shadowBlur = 10; x.shadowOffsetY = 3;
-    x.fillStyle = '#FFFFFF'; x.fillRect(-54, -66, 108, 132);
-    x.shadowColor = 'transparent'; x.shadowBlur = 0; x.shadowOffsetY = 0;
-    x.fillStyle = '#FDF6E6';
-    for (i = 0; i < 7; i++) { dot(x, -45 + i * 15, -66, 5); dot(x, -45 + i * 15, 66, 5); }
-    for (i = 0; i < 9; i++) { dot(x, -54, -60 + i * 15, 5); dot(x, 54, -60 + i * 15, 5); }
-    x.fillStyle = '#B5343A'; x.fillRect(-42, -54, 84, 108);
-    x.strokeStyle = '#F0CF86'; x.lineWidth = 2; x.strokeRect(-37, -49, 74, 98);
-    x.fillStyle = '#7A4A2B'; x.fillRect(-5, 14, 10, 12);
-    [[-34, 15, -14], [-22, 21, 2], [-8, 27, 18]].forEach(function (t, n) {
-      x.fillStyle = n % 2 ? '#3C9C6C' : '#2F8F62'; x.beginPath(); x.moveTo(0, t[0]); x.lineTo(t[1], t[2]); x.lineTo(-t[1], t[2]); x.closePath(); x.fill();
-    });
-    x.fillStyle = '#FFE08A'; spark(x, 0, -36, 9);
-    x.fillStyle = '#FFFFFF'; dot(x, -8, -4, 2.2); dot(x, 9, 8, 2.2); dot(x, -12, 12, 2.2); dot(x, 5, -14, 2);
-    x.font = '800 14px ' + FONT; x.textAlign = 'center'; x.fillStyle = '#FFF4D6'; x.fillText('12.24', 0, 43);
-    x.restore();
-    // 소인
-    x.save(); x.translate(cx - 74, cy + 50); x.rotate(-.12);
-    x.strokeStyle = 'rgba(122,74,50,.5)'; x.fillStyle = 'rgba(122,74,50,.62)';
-    x.lineWidth = 3; x.beginPath(); x.arc(0, 0, 42, 0, 6.2832); x.stroke();
-    x.lineWidth = 1.5; x.beginPath(); x.arc(0, 0, 34, 0, 6.2832); x.stroke();
-    x.textAlign = 'center'; x.font = '800 15px ' + FONT; x.fillText('산타마을', 0, -3); x.font = '700 14px ' + FONT; x.fillText('12 · 24', 0, 17);
-    x.restore();
-  }
   var cardInfo = null;
-  var CARD_FONT = 'NanumSquareRound, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif', CARD_WEIGHTS = ['400', '700', '800'];
-  function paintCard(x, d) {
-    var W = 1080, H = 1440, FONT = d.FONT, g, fs, tw;
-    x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, W, H); x.setLineDash([]); x.globalAlpha = 1;
-    // 바깥 테두리: 크리스마스 레드 + 금빛 점선
-    g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#C43C40'); g.addColorStop(1, '#A52C34');
-    x.fillStyle = g; x.fillRect(0, 0, W, H);
-    x.strokeStyle = 'rgba(255,226,160,.6)'; x.lineWidth = 4; x.lineCap = 'round'; x.setLineDash([1, 15]); rr(x, 18, 18, W - 36, H - 36, 20); x.stroke(); x.setLineDash([]); x.lineCap = 'butt';
-    // 크림색 종이
-    x.shadowColor = 'rgba(70,20,20,.4)'; x.shadowBlur = 18; x.shadowOffsetY = 4;
-    g = x.createLinearGradient(0, 36, 0, H - 36); g.addColorStop(0, '#FFFCF3'); g.addColorStop(1, '#FBF0D9');
-    x.fillStyle = g; rr(x, 36, 36, W - 72, H - 72, 26); x.fill();
-    x.shadowColor = 'transparent'; x.shadowBlur = 0; x.shadowOffsetY = 0;
-    x.strokeStyle = '#D2A24C'; x.lineWidth = 4; rr(x, 60, 60, W - 120, H - 120, 14); x.stroke();
-    x.strokeStyle = '#E7C988'; x.lineWidth = 2; rr(x, 72, 72, W - 144, H - 144, 8); x.stroke();
-    // 옅은 금빛 반짝임
-    x.fillStyle = 'rgba(214,170,84,.42)';
-    [[300, 150, 11], [246, 352, 13], [836, 378, 15], [112, 742, 11], [968, 690, 13], [116, 1168, 14], [962, 1128, 10], [214, 1318, 10]].forEach(function (p) { spark(x, p[0], p[1], p[2]); });
-    holly(x, 108, 112, 1, 1); holly(x, W - 108, H - 112, -1, 1);
-    stamp(x, 902, 176, FONT);
-    x.textAlign = 'center'; x.textBaseline = 'alphabetic';
-    // 동호회 리본
-    x.font = '800 37px ' + FONT; tw = Math.max(320, x.measureText(d.club).width + 120);
-    g = x.createLinearGradient(0, 120, 0, 190); g.addColorStop(0, '#D4453F'); g.addColorStop(1, '#B5343A');
-    x.fillStyle = g; x.beginPath(); x.moveTo(540 - tw / 2, 120); x.lineTo(540 + tw / 2, 120); x.lineTo(540 + tw / 2 - 22, 155); x.lineTo(540 + tw / 2, 190); x.lineTo(540 - tw / 2, 190); x.lineTo(540 - tw / 2 + 22, 155); x.closePath(); x.fill();
-    x.strokeStyle = 'rgba(255,226,160,.85)'; x.lineWidth = 2.5; x.beginPath(); x.moveTo(540 - tw / 2 + 30, 129); x.lineTo(540 + tw / 2 - 30, 129); x.moveTo(540 - tw / 2 + 30, 181); x.lineTo(540 + tw / 2 - 30, 181); x.stroke();
-    x.fillStyle = '#FFF4D6'; x.fillText(d.club, 540, 169);
-    x.font = '700 32px ' + FONT; x.fillStyle = '#A07B3A'; x.fillText(d.title, 540, 244);
-    // 당첨자 이름
-    fs = 92; x.font = '800 ' + fs + 'px ' + FONT;
-    while (fs > 56 && x.measureText(d.name).width > 600) { fs -= 4; x.font = '800 ' + fs + 'px ' + FONT; }
-    var nw = x.measureText(d.name).width; x.font = '700 48px ' + FONT; var sw = x.measureText(' 님').width, sx = 540 - (nw + sw) / 2;
-    x.textAlign = 'left'; x.font = '800 ' + fs + 'px ' + FONT; x.fillStyle = '#3A2418'; x.fillText(d.name, sx, 348);
-    x.font = '700 48px ' + FONT; x.fillStyle = '#8A6A4A'; x.fillText(' 님', sx + nw, 344);
-    x.textAlign = 'center';
-    x.font = '700 36px ' + FONT; x.fillStyle = '#B5343A'; x.fillText('축하합니다! 선물을 찾았어요', 540, 403);
-    // 상품 사진 액자
-    var FX0 = 150, FY0 = 456, FW = 780, FH = 606, PAD = 34, AX = FX0 + PAD, AY = FY0 + PAD, AW = FW - PAD * 2, AH = FH - PAD * 2;
-    x.shadowColor = 'rgba(120,80,30,.3)'; x.shadowBlur = 30; x.shadowOffsetY = 12;
-    x.fillStyle = '#FFFFFF'; rr(x, FX0, FY0, FW, FH, 22); x.fill();
-    x.shadowColor = 'transparent'; x.shadowBlur = 0; x.shadowOffsetY = 0;
-    g = x.createLinearGradient(FX0, FY0, FX0 + FW, FY0 + FH); g.addColorStop(0, '#E9C877'); g.addColorStop(.5, '#C99A3F'); g.addColorStop(1, '#E9C877');
-    x.strokeStyle = g; x.lineWidth = 6; rr(x, FX0, FY0, FW, FH, 22); x.stroke();
-    x.strokeStyle = '#EFDDB2'; x.lineWidth = 2; rr(x, FX0 + 13, FY0 + 13, FW - 26, FH - 26, 13); x.stroke();
-    cardInfo = { area: [AX, AY, AW, AH], drawn: null, natural: null };
-    if (d.img && d.img.naturalWidth && d.img.naturalHeight) {
-      var iw = d.img.naturalWidth, ih = d.img.naturalHeight, sc = Math.min(AW / iw, AH / ih), dw = iw * sc, dh = ih * sc, dx = AX + (AW - dw) / 2, dy = AY + (AH - dh) / 2;
-      x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
-      try { x.drawImage(d.img, dx, dy, dw, dh); cardInfo.drawn = [dx, dy, dw, dh]; cardInfo.natural = [iw, ih]; } catch (e) { }
-    }
-    if (!cardInfo.drawn) { x.font = '400 34px ' + FONT; x.fillStyle = '#B9A58A'; x.fillText('상품 사진을 불러오지 못했어요', 540, FY0 + FH / 2 + 12); }
-    bow(x, 540, FY0 - 1, .8);
-    // 상품명
-    fs = 88; x.font = '800 ' + fs + 'px ' + FONT;
-    while (fs > 48 && x.measureText(d.prize).width > 850) { fs -= 4; x.font = '800 ' + fs + 'px ' + FONT; }
-    x.fillStyle = '#3A2418'; x.fillText(d.prize, 540, 1180);
-    x.strokeStyle = '#D2A24C'; x.lineWidth = 3; x.lineCap = 'round'; x.beginPath(); x.moveTo(350, 1224); x.lineTo(506, 1224); x.moveTo(574, 1224); x.lineTo(730, 1224); x.stroke(); x.lineCap = 'butt';
-    x.fillStyle = '#D2A24C'; spark(x, 540, 1224, 17);
-    x.font = '400 36px ' + FONT; x.fillStyle = '#7A5A45'; x.fillText('따뜻하고 행복한 크리스마스 보내세요', 540, 1286);
-    x.font = '700 28px ' + FONT; x.fillStyle = '#A07B3A'; x.fillText(d.year + ' 크리스마스 보물찾기', 540, 1340);
-  }
   function drawCard(tk, cb) {
-    var prize = myPrize(), name = me ? me.name : '', c = $('cardCv');
+    var prize = myPrize(), name = me ? me.name : '', c = $('cardCv'), foot = footText();
+    cardFoot = foot;
     if (!prize) { cb(null, tk); return; }
     var wait = function (ms) { return new Promise(function (res) { setTimeout(res, ms); }); };
-    // 카드 글자는 나눔스퀘어라운드 세 굵기를 모두 불러온 뒤에 그림(글꼴 파일을 못 찾는 경우에만 8초 뒤 고딕 대체 글꼴로 그림)
-    var fonts = (document.fonts && document.fonts.load) ? Promise.race([Promise.all(CARD_WEIGHTS.map(function (w) { return document.fonts.load(w + ' 40px NanumSquareRound', '가A1'); })), wait(8000)]).catch(function () { }) : Promise.resolve();
+    var fonts = SantaCard.loadFonts();   // 나눔스퀘어라운드 세 굵기를 모두 불러온 뒤에 그림
     var img = new Image(), imgReady = new Promise(function (res) { img.onload = function () { res(true); }; img.onerror = function () { res(false); }; });
     if (prize.img) img.src = imgSrc(prize); else img.onerror();
     Promise.all([fonts, Promise.race([imgReady, wait(4000)])]).then(function (r) {
       if (tk !== cardToken) { cb(null, tk); return; }
-      paintCard(c.getContext('2d'), { name: name, prize: prize.name, club: S.club, title: S.title, year: kst(S.start).y, img: r[1] === true ? img : null, FONT: CARD_FONT });
+      cardInfo = SantaCard.paint(c.getContext('2d'), { name: name, prize: prize.name, quote: prize.quote, foot: foot, club: S.club, title: S.title, img: r[1] === true ? img : null });
       c.classList.add('ready');
       // 같은 그림을 img 로도 올려 둠: 캔버스는 길게 눌러도 저장 메뉴가 나오지 않지만 img 는 어느 브라우저에서나 나옴
       try { var ci = $('cardImg'); ci.src = c.toDataURL('image/png'); ci.alt = c.getAttribute('aria-label') || '당첨 카드'; ci.classList.add('ready'); } catch (e) { }
       try { c.toBlob(function (b) { cb(b, tk); }, 'image/png'); } catch (e) { cb(null, tk); }
     });
   }
-  function withCard(cb) { if (cardBlob) cb(cardBlob); else drawCard(++cardToken, function (b) { cardBlob = b; cb(b); }); }
+  function withCard(cb) { if (cardBlob) cb(cardBlob); else drawCard(++cardToken, function (b, tk) { if (tk !== cardToken) { cb(null); return; } cardBlob = b; cb(b); }); }
   /* 길게 눌러 저장 안내: 카카오톡 같은 앱 안의 화면과 아이폰에서는 파일 내려받기가 사진첩으로 가지 않음 */
   function openSaveHelp() {
     var src = $('cardImg').getAttribute('src');
@@ -806,6 +790,7 @@
     openModal('mSave', 'btnSaveClose');
   }
   function saveImage() {
+    if ($('btnSave').disabled) return;
     withCard(function (blob) {
       if (!blob || !me) { toast('이미지를 만들지 못했어요. 화면을 캡처해 주세요.'); return; }
       // 앱 안의 화면과 아이폰은 파일 내려받기가 사진첩으로 가지 않으므로 ‘길게 눌러 저장’으로 안내
@@ -873,18 +858,20 @@
     render(t);
     if (ph === 'live') notices(t);
     clueTick();
+    if (screen === 'result') syncBox();              // 결과 화면: 종료 전 안내 → 최종 확인 중 → 최종 안내로 저절로 바뀜
   }
-  function modalOpenExceptConfirm() { return ['mGuide', 'mEnded', 'mSave'].some(function (id) { return $(id).classList.contains('on'); }); }
+  function modalOpenExceptConfirm() { return ['mGuide', 'mEnded', 'mSave', 'mUpgrade'].some(function (id) { return $(id).classList.contains('on'); }); }
   function onPhase(prev, ph) {
     updateEntry();
     pollSoon(0);                                   // 단계가 바뀌는 순간 서버에 바로 확인
     if (prev === null || prev === 'wait') return;
     if (ph === 'live' && prev === 'before') { if (screen === 'entry') { banner('게임이 시작되었어요! 지금 입장해 주세요'); Sound.sfx('start'); } }
     else if (ph === 'ended') {
-      if (me && screen === 'result') setTimeout(function () { recheckResult(0); }, 1500); else myResult = null;
+      if (!(me && screen === 'result')) myResult = null;   // 결과 화면을 열어 둔 사람은 syncBox 가 최종 결과를 다시 받아 옵니다
       if (me && (screen === 'hunt' || screen === 'story')) { picking = false; closeModals(); hideHint(); openModal('mEnded'); Sound.sfx('notice'); }
       else if (screen === 'entry' && prev === 'live') banner('게임이 종료되었어요');
     }
+    else if (ph === 'live' && RANK[prev] >= RANK.ended) { myResult = null; if (me && screen === 'result') route(); }   // 종료 뒤 다시 진행 중으로 돌아간 경우(시각 변경·테스트 초기화): 결과를 새로 받음
     else if (ph === 'expired') { closeModals(); logout(); go('entry'); }
     else if (ph === 'before' && me) { closeModals(); logout(); go('entry'); }
   }
@@ -921,9 +908,12 @@
   each(document.querySelectorAll('[data-ic]'), function (el) { el.innerHTML = Art.icon[el.getAttribute('data-ic')] || ''; });
   $('santa').innerHTML = Art.santa();
   $('endedArt').innerHTML = Art.santa();
+  $('upgradeArt').innerHTML = Art.santa();
   each(document.querySelectorAll('.pill-gift i'), function (el) { el.textContent = '/ ' + V.gifts.length; });
   $('twinkles').innerHTML = [[8, 16, 16, 0], [19, 62, 11, 1.3], [12, 84, 14, 2.4], [27, 30, 9, .7], [31, 90, 10, 3.1], [44, 7, 12, 1.9], [58, 94, 13, .4], [69, 9, 10, 2.8], [74, 78, 9, 1.6], [83, 24, 15, 3.3], [90, 58, 11, .9], [93, 88, 13, 2.1], [4, 44, 9, 3.6], [96, 40, 9, 1.1]]
     .map(function (t) { return '<i style="left:' + t[0] + '%;top:' + t[1] + '%;--s:' + t[2] + 'px;--d:-' + t[3] + 's"></i>'; }).join('');
+  $('cheer').innerHTML = [[7, 9, 15, 0], [22, 4, 11, .45], [40, 12, 13, .15], [60, 5, 12, .7], [79, 10, 15, .3], [93, 18, 11, .95], [5, 30, 12, .6], [95, 38, 14, .1], [9, 52, 14, 1], [91, 58, 12, .5], [16, 68, 11, .25], [84, 72, 14, .85], [30, 76, 12, 1.05], [52, 70, 10, .55], [70, 80, 12, .2], [46, 26, 9, .9]]
+    .map(function (t) { return '<i style="left:' + t[0] + '%;top:' + t[1] + '%;--s:' + t[2] + 'px;--d:' + t[3] + 's"></i>'; }).join('');
   clueRender();
   measure();
   // 이 기기에서 이전에 입장한 기록(접속 토큰)이 있으면 이어서 진행. 토큰이 유효한지는 서버가 판단
@@ -941,8 +931,9 @@
   API.onPoke(function () { pollSoon(150); });                                   // 다른 참여자가 선물을 고르면 곧바로 새로 고침
   document.addEventListener('visibilitychange', function () { if (!document.hidden) pollSoon(0); });
   window.addEventListener('online', function () { pollSoon(0); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { fitResult(); });
   window.addEventListener('resize', function () {
-    measure();
+    measure(); fitResult();
     if (screen === 'hunt') { cam.k = clampK(cam.k); clampCam(); apply(); }
     else cameraFor(screen, false);
   });
