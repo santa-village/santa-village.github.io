@@ -592,7 +592,7 @@
     var tk = session.token;
     return API.result(tk).then(function (r) {
       if (r && r.ok) {
-        var res = { name: r.prize, img: r.image || '', gift: r.gift || null, auto: !!r.auto, changed: !!r.changed };
+        var res = { name: r.prize, img: r.image || '', quote: r.quote || '', gift: r.gift || null, auto: !!r.auto, changed: !!r.changed };
         if (session.token === tk) myResult = res;
         return res;
       }
@@ -607,7 +607,7 @@
     API.result(tk).then(function (r) {
       if (!me || session.token !== tk || screen !== 'result' || myResult !== old) return;
       if (r && r.ok && (r.prize !== old.name || !!r.changed !== old.changed)) {
-        myResult = { name: r.prize, img: r.image || '', gift: r.gift || null, auto: !!r.auto, changed: !!r.changed };
+        myResult = { name: r.prize, img: r.image || '', quote: r.quote || '', gift: r.gift || null, auto: !!r.auto, changed: !!r.changed };
         reveal(false, myResult);
         if (myResult.changed) toast('선물이 더 좋은 것으로 바뀌었어요!', 4200);
       } else again();
@@ -634,7 +634,7 @@
     var g = res.gift ? giftInfo(res.gift) : null, scr = $('scr-result');
     var cv = $('cardCv'); cv.classList.remove('ready'); cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
     var ci = $('cardImg'); ci.classList.remove('ready'); ci.removeAttribute('src');
-    cv.setAttribute('aria-label', '축하합니다! ' + me.name + '님이 찾은 선물은 ' + res.name + '입니다.');
+    cv.setAttribute('aria-label', '축하합니다! ' + me.name + '님이 찾은 선물은 ' + res.name + '입니다. 산타의 한마디: ' + (SantaCard.cleanQuote(res.quote) || SantaCard.DEFAULT_QUOTE));
     $('resultNote').textContent = (res.auto ? '시간 안에 고르지 못해 선물이 자동으로 배정되었어요.\n' : res.changed ? '고르지 못한 분이 있어, 더 좋은 선물로 바뀌었어요!\n' : '') + '결과는 ' + fmtDate(S.until) + '까지 볼 수 있어요.';
     $('opening').innerHTML = Art.bigGift(V.PAL[g ? g.pal : 0], 'O');
     scr.classList.remove('st-shake', 'st-open', 'st-card');
@@ -655,144 +655,19 @@
   function markSeen() { if (me && !session.seen) { session.seen = true; saveSession(); } }
   $('btnHome').addEventListener('click', function () { logout(); go('entry'); });
 
-  /* 당첨 엽서 — 화면에 보이는 카드와 저장되는 PNG는 같은 그림입니다(1080×1440).
-     상품 사진은 가로세로 비율을 그대로 유지한 채 액자 안에 맞춰 넣습니다(자르거나 늘리지 않음). */
+  /* 당첨 엽서 — 화면에 보이는 카드와 저장되는 PNG는 같은 그림입니다(1080×1440). 그림 자체는 js/card.js 가 그립니다. */
   function imgSrc(p) { return /^\s*</.test(p.img) ? svgUrl(p.img) : p.img; }   // SVG 문자열 또는 이미지 파일 경로
-  function rr(x, a, b, w, h, r) { x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r); x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath(); }
-  function dot(x, cx, cy, r) { x.beginPath(); x.arc(cx, cy, r, 0, 6.2832); x.fill(); }
-  function spark(x, cx, cy, r) { x.beginPath(); x.moveTo(cx, cy - r); x.quadraticCurveTo(cx + r * .14, cy - r * .14, cx + r, cy); x.quadraticCurveTo(cx + r * .14, cy + r * .14, cx, cy + r); x.quadraticCurveTo(cx - r * .14, cy + r * .14, cx - r, cy); x.quadraticCurveTo(cx - r * .14, cy - r * .14, cx, cy - r); x.fill(); }
-  function hollyLeaf(x, ang, len) {
-    var w = len * .3, g;
-    x.save(); x.rotate(ang);
-    g = x.createLinearGradient(0, -w, len, w); g.addColorStop(0, '#3C9C6C'); g.addColorStop(1, '#1F6B4A');
-    x.fillStyle = g; x.beginPath(); x.moveTo(0, 0);
-    x.quadraticCurveTo(len * .08, -w * .9, len * .2, -w); x.quadraticCurveTo(len * .34, -w * .42, len * .5, -w * 1.05); x.quadraticCurveTo(len * .66, -w * .42, len * .8, -w * .8); x.quadraticCurveTo(len * .9, -w * .3, len, 0);
-    x.quadraticCurveTo(len * .9, w * .3, len * .8, w * .8); x.quadraticCurveTo(len * .66, w * .42, len * .5, w * 1.05); x.quadraticCurveTo(len * .34, w * .42, len * .2, w); x.quadraticCurveTo(len * .08, w * .9, 0, 0);
-    x.fill();
-    x.strokeStyle = 'rgba(200,238,212,.75)'; x.lineWidth = 2.5; x.lineCap = 'round'; x.beginPath(); x.moveTo(len * .1, 0); x.lineTo(len * .88, 0); x.stroke();
-    x.restore();
-  }
-  function holly(x, cx, cy, flip, sc) {
-    x.save(); x.translate(cx, cy); x.scale(flip * sc, flip * sc);
-    hollyLeaf(x, -.2, 118); hollyLeaf(x, 1.32, 104); hollyLeaf(x, .56, 84);
-    [[2, 2, 15], [25, 17, 13], [5, 27, 13]].forEach(function (b) {
-      x.fillStyle = '#8E2231'; dot(x, b[0] + 1.5 * flip, b[1] + 2.5 * flip, b[2]);
-      x.fillStyle = '#D8433F'; dot(x, b[0], b[1], b[2]);
-      x.fillStyle = 'rgba(255,255,255,.75)'; dot(x, b[0] - b[2] * .35 * flip, b[1] - b[2] * .35 * flip, b[2] * .28);
-    });
-    x.restore();
-  }
-  function bow(x, cx, cy, sc) {
-    x.save(); x.translate(cx, cy); x.scale(sc, sc);
-    x.fillStyle = '#A52C34';
-    [-1, 1].forEach(function (k) { x.beginPath(); x.moveTo(k * 4, 6); x.lineTo(k * 38, 34); x.lineTo(k * 26, 36); x.lineTo(k * 24, 48); x.lineTo(-k * 4, 14); x.closePath(); x.fill(); });
-    [-1, 1].forEach(function (k) {
-      x.fillStyle = k < 0 ? '#D8433F' : '#C83C40'; x.beginPath(); x.moveTo(0, 0); x.bezierCurveTo(k * 20, -46, k * 88, -44, k * 80, 0); x.bezierCurveTo(k * 88, 36, k * 22, 30, 0, 0); x.fill();
-      x.fillStyle = 'rgba(122,31,40,.4)'; x.beginPath(); x.moveTo(k * 12, -2); x.bezierCurveTo(k * 30, -22, k * 58, -22, k * 62, 0); x.bezierCurveTo(k * 56, 14, k * 28, 12, k * 12, -2); x.fill();
-    });
-    x.fillStyle = '#E2524E'; rr(x, -15, -18, 30, 36, 10); x.fill(); x.strokeStyle = '#F0CF86'; x.lineWidth = 3; x.stroke();
-    x.restore();
-  }
-  function stamp(x, cx, cy, FONT) {
-    var i;
-    x.save(); x.translate(cx, cy); x.rotate(.08);
-    x.shadowColor = 'rgba(90,50,20,.28)'; x.shadowBlur = 10; x.shadowOffsetY = 3;
-    x.fillStyle = '#FFFFFF'; x.fillRect(-54, -66, 108, 132);
-    x.shadowColor = 'transparent'; x.shadowBlur = 0; x.shadowOffsetY = 0;
-    x.fillStyle = '#FDF6E6';
-    for (i = 0; i < 7; i++) { dot(x, -45 + i * 15, -66, 5); dot(x, -45 + i * 15, 66, 5); }
-    for (i = 0; i < 9; i++) { dot(x, -54, -60 + i * 15, 5); dot(x, 54, -60 + i * 15, 5); }
-    x.fillStyle = '#B5343A'; x.fillRect(-42, -54, 84, 108);
-    x.strokeStyle = '#F0CF86'; x.lineWidth = 2; x.strokeRect(-37, -49, 74, 98);
-    x.fillStyle = '#7A4A2B'; x.fillRect(-5, 14, 10, 12);
-    [[-34, 15, -14], [-22, 21, 2], [-8, 27, 18]].forEach(function (t, n) {
-      x.fillStyle = n % 2 ? '#3C9C6C' : '#2F8F62'; x.beginPath(); x.moveTo(0, t[0]); x.lineTo(t[1], t[2]); x.lineTo(-t[1], t[2]); x.closePath(); x.fill();
-    });
-    x.fillStyle = '#FFE08A'; spark(x, 0, -36, 9);
-    x.fillStyle = '#FFFFFF'; dot(x, -8, -4, 2.2); dot(x, 9, 8, 2.2); dot(x, -12, 12, 2.2); dot(x, 5, -14, 2);
-    x.font = '800 14px ' + FONT; x.textAlign = 'center'; x.fillStyle = '#FFF4D6'; x.fillText('12.24', 0, 43);
-    x.restore();
-    // 소인
-    x.save(); x.translate(cx - 74, cy + 50); x.rotate(-.12);
-    x.strokeStyle = 'rgba(122,74,50,.5)'; x.fillStyle = 'rgba(122,74,50,.62)';
-    x.lineWidth = 3; x.beginPath(); x.arc(0, 0, 42, 0, 6.2832); x.stroke();
-    x.lineWidth = 1.5; x.beginPath(); x.arc(0, 0, 34, 0, 6.2832); x.stroke();
-    x.textAlign = 'center'; x.font = '800 15px ' + FONT; x.fillText('산타마을', 0, -3); x.font = '700 14px ' + FONT; x.fillText('12 · 24', 0, 17);
-    x.restore();
-  }
   var cardInfo = null;
-  var CARD_FONT = 'NanumSquareRound, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif', CARD_WEIGHTS = ['400', '700', '800'];
-  function paintCard(x, d) {
-    var W = 1080, H = 1440, FONT = d.FONT, g, fs, tw;
-    x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, W, H); x.setLineDash([]); x.globalAlpha = 1;
-    // 바깥 테두리: 크리스마스 레드 + 금빛 점선
-    g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#C43C40'); g.addColorStop(1, '#A52C34');
-    x.fillStyle = g; x.fillRect(0, 0, W, H);
-    x.strokeStyle = 'rgba(255,226,160,.6)'; x.lineWidth = 4; x.lineCap = 'round'; x.setLineDash([1, 15]); rr(x, 18, 18, W - 36, H - 36, 20); x.stroke(); x.setLineDash([]); x.lineCap = 'butt';
-    // 크림색 종이
-    x.shadowColor = 'rgba(70,20,20,.4)'; x.shadowBlur = 18; x.shadowOffsetY = 4;
-    g = x.createLinearGradient(0, 36, 0, H - 36); g.addColorStop(0, '#FFFCF3'); g.addColorStop(1, '#FBF0D9');
-    x.fillStyle = g; rr(x, 36, 36, W - 72, H - 72, 26); x.fill();
-    x.shadowColor = 'transparent'; x.shadowBlur = 0; x.shadowOffsetY = 0;
-    x.strokeStyle = '#D2A24C'; x.lineWidth = 4; rr(x, 60, 60, W - 120, H - 120, 14); x.stroke();
-    x.strokeStyle = '#E7C988'; x.lineWidth = 2; rr(x, 72, 72, W - 144, H - 144, 8); x.stroke();
-    // 옅은 금빛 반짝임
-    x.fillStyle = 'rgba(214,170,84,.42)';
-    [[300, 150, 11], [246, 352, 13], [836, 378, 15], [112, 742, 11], [968, 690, 13], [116, 1168, 14], [962, 1128, 10], [214, 1318, 10]].forEach(function (p) { spark(x, p[0], p[1], p[2]); });
-    holly(x, 108, 112, 1, 1); holly(x, W - 108, H - 112, -1, 1);
-    stamp(x, 902, 176, FONT);
-    x.textAlign = 'center'; x.textBaseline = 'alphabetic';
-    // 동호회 리본
-    x.font = '800 37px ' + FONT; tw = Math.max(320, x.measureText(d.club).width + 120);
-    g = x.createLinearGradient(0, 120, 0, 190); g.addColorStop(0, '#D4453F'); g.addColorStop(1, '#B5343A');
-    x.fillStyle = g; x.beginPath(); x.moveTo(540 - tw / 2, 120); x.lineTo(540 + tw / 2, 120); x.lineTo(540 + tw / 2 - 22, 155); x.lineTo(540 + tw / 2, 190); x.lineTo(540 - tw / 2, 190); x.lineTo(540 - tw / 2 + 22, 155); x.closePath(); x.fill();
-    x.strokeStyle = 'rgba(255,226,160,.85)'; x.lineWidth = 2.5; x.beginPath(); x.moveTo(540 - tw / 2 + 30, 129); x.lineTo(540 + tw / 2 - 30, 129); x.moveTo(540 - tw / 2 + 30, 181); x.lineTo(540 + tw / 2 - 30, 181); x.stroke();
-    x.fillStyle = '#FFF4D6'; x.fillText(d.club, 540, 169);
-    x.font = '700 32px ' + FONT; x.fillStyle = '#A07B3A'; x.fillText(d.title, 540, 244);
-    // 당첨자 이름
-    fs = 92; x.font = '800 ' + fs + 'px ' + FONT;
-    while (fs > 56 && x.measureText(d.name).width > 600) { fs -= 4; x.font = '800 ' + fs + 'px ' + FONT; }
-    var nw = x.measureText(d.name).width; x.font = '700 48px ' + FONT; var sw = x.measureText(' 님').width, sx = 540 - (nw + sw) / 2;
-    x.textAlign = 'left'; x.font = '800 ' + fs + 'px ' + FONT; x.fillStyle = '#3A2418'; x.fillText(d.name, sx, 348);
-    x.font = '700 48px ' + FONT; x.fillStyle = '#8A6A4A'; x.fillText(' 님', sx + nw, 344);
-    x.textAlign = 'center';
-    x.font = '700 36px ' + FONT; x.fillStyle = '#B5343A'; x.fillText('축하합니다! 선물을 찾았어요', 540, 403);
-    // 상품 사진 액자
-    var FX0 = 150, FY0 = 456, FW = 780, FH = 606, PAD = 34, AX = FX0 + PAD, AY = FY0 + PAD, AW = FW - PAD * 2, AH = FH - PAD * 2;
-    x.shadowColor = 'rgba(120,80,30,.3)'; x.shadowBlur = 30; x.shadowOffsetY = 12;
-    x.fillStyle = '#FFFFFF'; rr(x, FX0, FY0, FW, FH, 22); x.fill();
-    x.shadowColor = 'transparent'; x.shadowBlur = 0; x.shadowOffsetY = 0;
-    g = x.createLinearGradient(FX0, FY0, FX0 + FW, FY0 + FH); g.addColorStop(0, '#E9C877'); g.addColorStop(.5, '#C99A3F'); g.addColorStop(1, '#E9C877');
-    x.strokeStyle = g; x.lineWidth = 6; rr(x, FX0, FY0, FW, FH, 22); x.stroke();
-    x.strokeStyle = '#EFDDB2'; x.lineWidth = 2; rr(x, FX0 + 13, FY0 + 13, FW - 26, FH - 26, 13); x.stroke();
-    cardInfo = { area: [AX, AY, AW, AH], drawn: null, natural: null };
-    if (d.img && d.img.naturalWidth && d.img.naturalHeight) {
-      var iw = d.img.naturalWidth, ih = d.img.naturalHeight, sc = Math.min(AW / iw, AH / ih), dw = iw * sc, dh = ih * sc, dx = AX + (AW - dw) / 2, dy = AY + (AH - dh) / 2;
-      x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
-      try { x.drawImage(d.img, dx, dy, dw, dh); cardInfo.drawn = [dx, dy, dw, dh]; cardInfo.natural = [iw, ih]; } catch (e) { }
-    }
-    if (!cardInfo.drawn) { x.font = '400 34px ' + FONT; x.fillStyle = '#B9A58A'; x.fillText('상품 사진을 불러오지 못했어요', 540, FY0 + FH / 2 + 12); }
-    bow(x, 540, FY0 - 1, .8);
-    // 상품명
-    fs = 88; x.font = '800 ' + fs + 'px ' + FONT;
-    while (fs > 48 && x.measureText(d.prize).width > 850) { fs -= 4; x.font = '800 ' + fs + 'px ' + FONT; }
-    x.fillStyle = '#3A2418'; x.fillText(d.prize, 540, 1180);
-    x.strokeStyle = '#D2A24C'; x.lineWidth = 3; x.lineCap = 'round'; x.beginPath(); x.moveTo(350, 1224); x.lineTo(506, 1224); x.moveTo(574, 1224); x.lineTo(730, 1224); x.stroke(); x.lineCap = 'butt';
-    x.fillStyle = '#D2A24C'; spark(x, 540, 1224, 17);
-    x.font = '400 36px ' + FONT; x.fillStyle = '#7A5A45'; x.fillText('따뜻하고 행복한 크리스마스 보내세요', 540, 1286);
-    x.font = '700 28px ' + FONT; x.fillStyle = '#A07B3A'; x.fillText(d.year + ' 크리스마스 보물찾기', 540, 1340);
-  }
   function drawCard(tk, cb) {
     var prize = myPrize(), name = me ? me.name : '', c = $('cardCv');
     if (!prize) { cb(null, tk); return; }
     var wait = function (ms) { return new Promise(function (res) { setTimeout(res, ms); }); };
-    // 카드 글자는 나눔스퀘어라운드 세 굵기를 모두 불러온 뒤에 그림(글꼴 파일을 못 찾는 경우에만 8초 뒤 고딕 대체 글꼴로 그림)
-    var fonts = (document.fonts && document.fonts.load) ? Promise.race([Promise.all(CARD_WEIGHTS.map(function (w) { return document.fonts.load(w + ' 40px NanumSquareRound', '가A1'); })), wait(8000)]).catch(function () { }) : Promise.resolve();
+    var fonts = SantaCard.loadFonts();   // 나눔스퀘어라운드 세 굵기를 모두 불러온 뒤에 그림
     var img = new Image(), imgReady = new Promise(function (res) { img.onload = function () { res(true); }; img.onerror = function () { res(false); }; });
     if (prize.img) img.src = imgSrc(prize); else img.onerror();
     Promise.all([fonts, Promise.race([imgReady, wait(4000)])]).then(function (r) {
       if (tk !== cardToken) { cb(null, tk); return; }
-      paintCard(c.getContext('2d'), { name: name, prize: prize.name, club: S.club, title: S.title, year: kst(S.start).y, img: r[1] === true ? img : null, FONT: CARD_FONT });
+      cardInfo = SantaCard.paint(c.getContext('2d'), { name: name, prize: prize.name, quote: prize.quote, club: S.club, title: S.title, img: r[1] === true ? img : null });
       c.classList.add('ready');
       // 같은 그림을 img 로도 올려 둠: 캔버스는 길게 눌러도 저장 메뉴가 나오지 않지만 img 는 어느 브라우저에서나 나옴
       try { var ci = $('cardImg'); ci.src = c.toDataURL('image/png'); ci.alt = c.getAttribute('aria-label') || '당첨 카드'; ci.classList.add('ready'); } catch (e) { }
