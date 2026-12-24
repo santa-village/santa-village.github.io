@@ -9,9 +9,9 @@
 <link rel="preload" href="fonts/NanumSquareRoundR.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/NanumSquareRoundB.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/NanumSquareRoundEB.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/fonts.css?v=7066eddd">
-<link rel="stylesheet" href="css/style.css?v=7066eddd">
-<link rel="stylesheet" href="css/test-panel.css?v=7066eddd">
+<link rel="stylesheet" href="css/fonts.css?v=a48c7980">
+<link rel="stylesheet" href="css/style.css?v=a48c7980">
+<link rel="stylesheet" href="css/test-panel.css?v=a48c7980">
 </head>
 <body data-screen="entry">
 <div id="app" class="app">
@@ -111,14 +111,19 @@
         <canvas id="cardCv" width="1080" height="1440" role="img" aria-label="당첨 카드"></canvas>
         <img id="cardImg" alt="" draggable="false">
       </article>
-      <div class="result-side">
-        <p class="result-note" id="resultNote"></p>
+      <div class="result-side" id="resultSide">
+        <div class="santa-box" id="santaBox" role="status" aria-live="polite" hidden>
+          <p class="sb-title"><span class="sb-ic" id="sbIcon" aria-hidden="true"></span><b id="sbTitle"></b></p>
+          <div class="sb-body" id="sbBody"></div>
+        </div>
         <div class="result-actions">
           <button class="btn btn-ghost" id="btnSave" type="button"><span class="ic" data-ic="save"></span>이미지 저장</button>
         </div>
+        <p class="result-note" id="resultNote"></p>
         <button class="link-btn" id="btnHome" type="button">처음 화면으로</button>
       </div>
     </div>
+    <div class="cheer" id="cheer" aria-hidden="true"></div>
   </section>
 
   <!-- 안내 띠 / 토스트 -->
@@ -199,17 +204,17 @@
   </div>
 </div>
 
-<script src="config.js?v=7066eddd"></script>
-<script src="js/vendor/supabase.js?v=7066eddd"></script>
-<script src="js/data.js?v=7066eddd"></script>
-<script src="js/village-core.js?v=7066eddd"></script>
-<script src="js/village-scene.js?v=7066eddd"></script>
-<script src="js/art.js?v=7066eddd"></script>
-<script src="js/fx.js?v=7066eddd"></script>
-<script src="js/audio.js?v=7066eddd"></script>
-<script src="js/backend.js?v=7066eddd"></script>
-<script src="js/card.js?v=7066eddd"></script>
-<script src="js/app.js?v=7066eddd"></script>
-<script src="js/test-panel.js?v=7066eddd"></script>
+<script src="config.js?v=a48c7980"></script>
+<script src="js/vendor/supabase.js?v=a48c7980"></script>
+<script src="js/data.js?v=a48c7980"></script>
+<script src="js/village-core.js?v=a48c7980"></script>
+<script src="js/village-scene.js?v=a48c7980"></script>
+<script src="js/art.js?v=a48c7980"></script>
+<script src="js/fx.js?v=a48c7980"></script>
+<script src="js/audio.js?v=a48c7980"></script>
+<script src="js/backend.js?v=a48c7980"></script>
+<script src="js/card.js?v=a48c7980"></script>
+<script src="js/app.js?v=a48c7980"></script>
+<script src="js/test-panel.js?v=a48c7980"></script>
 </body>
 </html>

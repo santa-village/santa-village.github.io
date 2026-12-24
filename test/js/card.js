@@ -111,7 +111,8 @@
     });
   }
 
-  /* d = { name 당첨자, prize 상품명, quote 산타의 한마디(없으면 기본 문구), club, title, img(HTMLImageElement 또는 null) }
+  /* d = { name 당첨자, prize 상품명, quote 산타의 한마디(없으면 기본 문구), club, title, img(HTMLImageElement 또는 null),
+           foot 카드 맨 아래 작은 안내 한 줄(선택. 게임 종료 전 '최종 선물은 ○시에 확정됩니다' 표시용) }
      그린 뒤 배치 정보를 돌려줍니다(검증용). */
   function paint(x, d) {
     var g, fs, tw, i;
@@ -121,6 +122,7 @@
     // ── 글 맞춤(상품명 · 산타의 한마디)과 세로 배치 계산 ──
     var prize = String(d.prize == null ? '' : d.prize).replace(/\s+/g, ' ').trim();
     var quote = cleanQuote(d.quote) || DEFAULT_QUOTE;
+    var foot = String(d.foot == null ? '' : d.foot).replace(/\s+/g, ' ').trim();
     var nf = fit(x, prize, '800', { max: 850, max2: 820, one: [88, 58], two: [64, 34] });
     var qf = fit(x, quote, '800', { max: 572, max2: 552, one: [43, 36], two: [41, 24] });
     var CAP = .86, SUB = 38, nLH = nf.fs * 1.18, qLH = qf.fs * 1.34;
@@ -128,6 +130,8 @@
     var G0 = 42, G1 = 30, G2 = 38;                       // 액자↔상품명, 상품명↔소제목, 소제목↔멘트
     var FX0 = 150, FY0 = 456, FW = 780, FH = 606, PAD = 34;
     var STD = 1318;                                      // 멘트 맨 아랫줄의 기준선. 이보다 내려가면 오른쪽 아래 호랑가시 장식과 가까워짐
+    var FOOT_Y = 1340, FOOT_GAP = 42;                    // 맨 아래 안내 한 줄의 기준선, 그 줄을 넣을 때 위 글을 올리는 높이
+    if (foot) STD -= FOOT_GAP;
     var need = G0 + hN + G1 + hS + G2 + hQ, top = FY0 + FH, over = top + need - STD, shift = 0;
     if (over <= 0) shift = -over / 2;                    // 글이 짧으면 남는 자리를 위아래로 나눔
     else {
@@ -204,6 +208,14 @@
     x.fillStyle = '#B5343A';
     quoteMark(x, 540 - quoteW[0] / 2 - mgap, yQuote - qf.fs * .64, qr, true);
     quoteMark(x, 540 + quoteW[last] / 2 + mgap, yQuote + last * qLH - qf.fs * .64, qr, false);
+
+    // ── 맨 아래 작은 안내(있을 때만): 멘트보다 작은 차분한 갈색 글씨 ──
+    if (foot) {
+      fs = Math.max(20, Math.min(28, qf.fs - 6)); x.font = '700 ' + fs + 'px ' + FONT;
+      while (fs > 18 && x.measureText(foot).width > 600) { fs--; x.font = '700 ' + fs + 'px ' + FONT; }
+      x.fillStyle = '#8A6A4A'; x.fillText(foot, 540, FOOT_Y);
+      info.foot = { fs: fs, base: FOOT_Y, text: foot, width: x.measureText(foot).width };
+    }
 
     info.frame = [FX0, FY0, FW, FH];
     info.prize = { fs: nf.fs, lines: nf.lines, base: yName, widths: nameW };
